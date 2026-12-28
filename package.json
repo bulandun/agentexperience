@@ -1,9 +1,14 @@
 {
+  "name": "agentexperience",
   "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bash scripts/build.sh",
+    "validate": "node scripts/validate-artifact.mjs",
+    "dev": "node dev.mjs",
+    "postinstall": "node setup.mjs"
+  },
   "dependencies": {
     "pdfjs-dist": "5.6.205"
-  },
-  "scripts": {
-    "postinstall": "node setup.mjs"
   }
 }

@@ -1,9 +1,7 @@
 # Agent Experience
 
-Optimise existing web pages, documents and catalogues for agents.
+Use Node 22.13+ and npm install, npm run build, npm run validate and npm run dev. Open http://127.0.0.1:4173. The local preview runs on loopback. Deploy dist/server/index.js as a private Cloudflare Worker with public internet egress only and no private network bindings. Do not expose the local development server. Keep authentication and rate limits in front of the scan endpoint.
 
-Run npm install with Node 22.13+ to copy PDF.js into vendor, then serve this folder over HTTP (for example python3 -m http.server 8080). Deploy the three frontend files and vendor folder together. Static hosting needs no backend.
+The URL scan uses HTTPS server HTML, internal links, robots rules and a sitemap. Each scan reviews up to six public pages. It does not execute site scripts. Only scan sites you manage. Review the proposed markup, then export individual HTML or self-host the path-scoped script on the original site. Test in staging first. Remove the script tag to undo the runtime changes. JavaScript-free clients require server-side edits.
 
-Web pages export HTML with semantic markup and search tool annotations where applicable. Import a single trusted page using CORS-enabled URL, upload or paste. Scripts and dependencies remain in the downloaded HTML. Check it before deploying.
-
-Text PDFs, DOCX body paragraphs, Markdown and text export section JSON. No OCR or visual table interpretation. CSV and JSON product arrays export Schema.org JSON-LD. Review flagged records. Local search tests text matching only. Saving uses browser storage.
+Documents and catalogues are processed locally. PDF.js is installed at setup. No OCR. The checks do not measure real AI task completion.
