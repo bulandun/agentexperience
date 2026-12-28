@@ -71,7 +71,7 @@ function mountTests(pages,demo){
  panel.innerHTML='<div class="row"><div><h2>Agent tests</h2><p>Compare five tasks across the original and proposed pages.</p></div><div class="tools"><select aria-label="Test engine" id="engine"><option value="local">Local retrieval</option><option value="ai" disabled>Checking browser AI…</option></select><button class="primary" id="runTests">Run comparison</button></div></div><small id="engineNote"></small><p role="status"></p><div id="tests"></div>'
  let engine=$('#engine'),btn=$('#runTests'),status=panel.querySelector('[role=status]'),area=$('#tests'),results=[],model='Local retrieval'
  function note(){$('#engineNote').textContent=engine.value==='ai'?'Uses the browser’s language model on extracted evidence. No account actions are taken.':'Ranks matching passages using task-specific keywords. No language model or live actions.'}
- engine.onchange=note;note()
+ engine.onchange=note;note();geminiPanel(panel,pages)
  ;(async()=>{let ok=false;try{ok=(await globalThis.LanguageModel?.availability())==='available'}catch{}engine.options[1].disabled=!ok;engine.options[1].textContent=ok?'Browser AI':'Browser AI unavailable'})()
  function summarise(){
  let cols=[0,1].map(j=>{
@@ -98,5 +98,28 @@ function mountTests(pages,demo){
  if(!panel.isConnected)return
  status.textContent='Comparison complete. Review each answer to verify accuracy.';render();btn.textContent='Run again'
  }catch(e){results=[];status.textContent='Comparison incomplete. '+e.message}finally{engine.disabled=btn.disabled=false}
+ }
+}
+
+
+async function geminiPanel(panel,pages){
+ let config
+ try{const res=await fetch('/api/agents',{cache:'no-store'});if(!res.ok)return;config=await res.json()}catch{return}
+ const box=document.createElement('div');panel.prepend(box);box.style='border-bottom:1px solid #514760;padding-bottom:20px;margin-bottom:20px'
+ box.innerHTML='<div class="row"><h2>Gemini analysis</h2><button class="primary">Run Gemini</button></div><p>Discover facts, build an agent index and compare both versions. Sends public excerpts to Google in four API calls. Usage charges may apply.</p><small></small><section></section>'
+ const btn=box.querySelector('button'),status=box.querySelector('small'),out=box.querySelector('section')
+ status.textContent=config.enabled?config.model+' · Ready to test':'GEMINI_API_KEY missing. Check Vercel and redeploy.'
+ btn.disabled=!config.enabled
+ btn.onclick=async()=>{
+ btn.disabled=true;out.innerHTML='';status.textContent='Discovering facts and checking both versions…'
+ try{
+ const data=pages.map(p=>{let snap=axSnapshot(p,'raw'),size=0;return {url:p.url,items:snap.items.slice(0,65).filter(x=>(size+=JSON.stringify(x).length)<8000)}})
+ const res=await fetch('/api/agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pages:data})})
+ if(!res.headers.get('content-type')?.includes('json'))throw Error('Analysis interrupted (HTTP '+res.status+').')
+ const report=await res.json();if(!res.ok)throw Error(report.error)
+ status.textContent=report.records.length+' linked records · Review the evidence before publishing.'
+ out.innerHTML='<details><summary>Inspect proposed agent index</summary><pre>'+esc(JSON.stringify(report.records,null,2))+'</pre></details><p>Separate model calls used the same five questions. The second call also received the proposed index. No actions were executed.</p><div class="benchGrid">'+['before','after'].map((k,i)=>'<div><b>'+(i?'With agent index':'Original')+'</b><p>'+report[k].answers.filter(Boolean).length+'/5 candidate answers</p><small>'+report[k].ms+' ms · '+(report[k].tokens??'Unknown')+' tokens</small></div>').join('')+'</div>'+report.tasks.map((q,i)=>'<h3>'+esc(q)+'</h3><div class="benchGrid">'+['before','after'].map((key,j)=>{let a=report[key].answers[i];return '<div><b>'+(j?'With agent index':'Original')+'</b><blockquote>'+esc(a?.answer||'No supported answer')+'</blockquote>'+(a?'<details><summary>View source</summary><p>'+esc(a.evidence.source)+'<br>'+esc(a.evidence.text)+'</p></details>':'')+'</div>'}).join('')+'</div>').join('')+'<div class="tools" style="margin-top:16px"><button class="primary">Download agent index</button><button class="secondary">Download comparison</button></div>'
+ out.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(i?report:{records:report.records},null,2)],{type:'application/json'}));a.download=i?'gemini-comparison.json':'agent-index.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)})
+ }catch(e){status.textContent=e.message}finally{btn.disabled=false}
  }
 }

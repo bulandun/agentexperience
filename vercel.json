@@ -1,0 +1,1 @@
+{"framework":null,"buildCommand":"node --check public/app.js && node --check public/tests.js && node --check api/scan.js && node --check api/agents.js","outputDirectory":"public","functions":{"api/*.js":{"maxDuration":120}}}
