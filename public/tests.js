@@ -71,7 +71,7 @@ function mountTests(pages,demo){
  panel.innerHTML='<div class="row"><div><h2>Agent tests</h2><p>Compare five tasks across the original and proposed pages.</p></div><div class="tools"><select aria-label="Test engine" id="engine"><option value="local">Local retrieval</option><option value="ai" disabled>Checking browser AI…</option></select><button class="primary" id="runTests">Run comparison</button></div></div><small id="engineNote"></small><p role="status"></p><div id="tests"></div>'
  let engine=$('#engine'),btn=$('#runTests'),status=panel.querySelector('[role=status]'),area=$('#tests'),results=[],model='Local retrieval'
  function note(){$('#engineNote').textContent=engine.value==='ai'?'Uses the browser’s language model on extracted evidence. No account actions are taken.':'Ranks matching passages using task-specific keywords. No language model or live actions.'}
- engine.onchange=note;note();geminiPanel(panel,pages)
+ engine.onchange=note;note();const local=document.createElement('details');local.innerHTML='<summary>Additional tests · Local retrieval and browser AI</summary>';local.append(...panel.childNodes);panel.append(local);geminiPanel(panel,pages,local)
  ;(async()=>{let ok=false;try{ok=(await globalThis.LanguageModel?.availability())==='available'}catch{}engine.options[1].disabled=!ok;engine.options[1].textContent=ok?'Browser AI':'Browser AI unavailable'})()
  function summarise(){
  let cols=[0,1].map(j=>{
@@ -102,30 +102,63 @@ function mountTests(pages,demo){
 }
 
 
-async function geminiPanel(panel,pages){
+async function geminiPanel(panel,pages,local){
  let config
- try{const res=await fetch('/api/agents',{cache:'no-store'});if(!res.ok)return;config=await res.json()}catch{return}
+ try{const res=await fetch('/api/agents',{cache:'no-store'});if(!res.ok){local.open=true;return}config=await res.json()}catch{local.open=true;return}
  const box=document.createElement('div');panel.prepend(box);box.style='border-bottom:1px solid #514760;padding-bottom:20px;margin-bottom:20px'
  box.innerHTML='<div class="row"><h2>Gemini analysis</h2><button class="primary">Run Gemini</button></div><p>Discover facts, build an agent index and compare both versions. Sends public excerpts to Google in three API calls. Usage charges may apply.</p><small></small><section></section>'
  const btn=box.querySelector('button'),status=box.querySelector('small'),out=box.querySelector('section')
  status.textContent=config.enabled?config.model+' · Ready to test':'GEMINI_API_KEY missing. Check Vercel and redeploy.'
  btn.disabled=!config.enabled
- btn.onclick=async()=>{
- btn.disabled=true;out.innerHTML='';status.textContent='Discovering facts and checking both versions…'
- try{
+ const cacheKey='ax:index:last'
  const data=pages.map(p=>{let snap=axSnapshot(p,'raw'),size=0;return {url:p.url,items:snap.items.slice(0,65).filter(x=>(size+=JSON.stringify(x).length)<8000)}})
- const res=await fetch('/api/agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pages:data})})
+ const fingerprint=JSON.stringify(data.slice().sort((a,b)=>a.url.localeCompare(b.url)))
+ const run=async cached=>{
+ if(out.children.length&&!confirm('Replace this index and run Gemini again?'))return
+ const install=panel.parentElement.querySelector('#install');install.hidden=true
+ btn.disabled=true;btn.textContent='Running…';out.innerHTML='';status.textContent='Discovering facts and checking both versions…'
+ try{
+ let report=cached; if(!report){const res=await fetch('/api/agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pages:data})})
  if(!res.headers.get('content-type')?.includes('json'))throw Error('Analysis interrupted (HTTP '+res.status+').')
- const report=await res.json();if(!res.ok)throw Error(report.error)
- const {before,after}=report
+ report=await res.json();if(!res.ok)throw Error(report.error);try{sessionStorage.setItem(cacheKey,JSON.stringify({fingerprint,report}))}catch{}}
+ if(!panel.isConnected)return;const {before,after}=report
  const delta=(a,b,unit)=>a==null||b==null?'Unavailable':a===b?'Unchanged':Math.abs(a-b).toLocaleString()+' '+unit+(b<a?' fewer':' more')+(a?' ('+Math.round(100*Math.abs(a-b)/a)+'%)':'')
  const count=r=>r.answers.filter(Boolean).length
- status.textContent=report.sourceCount+' excerpts reduced to '+report.records.length+' source-linked records. Each version was tested independently.'
+ status.textContent=(cached?'Restored from this tab · ':'')+report.sourceCount+' excerpts reduced to '+report.records.length+' source-linked records. Each version was tested independently.'
  const cell=(title,r)=>'<div><b>'+title+'</b><h3>'+count(r)+' / 5 candidate answers</h3><p>'+r.inputTokens+' input tokens · '+r.tokens+' total tokens</p><small>'+(r.ms/1000).toFixed(2)+' seconds</small></div>'
  const comparison=(a,b)=>!a&&!b?'No evidence returned':!a?'New candidate':!b?'Lost candidate':a.answer===b.answer?'Same answer':'Compare answers'
  const answer=a=>a?'<blockquote>'+esc(a.answer)+'</blockquote><details><summary>Check source</summary><p>'+esc(a.evidence.source)+'<br>'+esc(a.evidence.text)+'</p></details>':'<p>No supported answer</p>'
  out.innerHTML='<div class="benchGrid summary">'+cell('Original excerpts',before)+cell('Agent index only',after)+'</div><h3>'+delta(before.inputTokens,after.inputTokens,'input tokens')+'</h3><p>Validation used '+delta(before.tokens,after.tokens,'tokens')+'. Building the reusable index took '+report.preparationTokens+' tokens and '+(report.preparationMs/1000).toFixed(1)+' seconds separately.</p><p>These are candidate answers from one run. Check the sources for accuracy. No site actions were performed.</p><details><summary>Inspect the index</summary><pre>'+esc(JSON.stringify(report.records,null,2))+'</pre></details>'+report.tasks.map((q,i)=>{let a=before.answers[i],b=after.answers[i];return '<h3>'+esc(q)+'</h3><small>'+comparison(a,b)+'</small><div class="benchGrid"><div><b>Original</b>'+answer(a)+'</div><div><b>Agent index</b>'+answer(b)+'</div></div>'}).join('')+'<div class="tools" style="margin-top:16px"><button class="primary">Download agent index</button><button class="secondary">Download comparison</button></div>'
  out.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(i?report:{records:report.records},null,2)],{type:'application/json'}));a.download=i?'gemini-comparison.json':'agent-index.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)})
- }catch(e){status.textContent=e.message}finally{btn.disabled=false}
+ connectIndex(report,pages,box);install.hidden=false
+ }catch(e){status.textContent=e.message}finally{btn.disabled=false;btn.textContent='Run Gemini again'}
  }
+ btn.onclick=()=>run(null)
+ try{const prior=JSON.parse(sessionStorage.getItem(cacheKey));if(prior?.fingerprint===fingerprint&&panel.isConnected)run(prior.report)}catch{}
+}
+
+function connectIndex(report,pages,box){
+ const url=pages[0].url,host=new URL(url).hostname
+ const index={records:report.records},text=JSON.stringify(index,null,2)
+ const snippet='<link rel="alternate" type="application/json" href="/agent-index.json" title="Agent index">'
+ const download=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download='agent-index.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+ const missing=report.tasks.filter((_,i)=>!report.after.answers[i])
+ const change=report.after.answers.filter(Boolean).length-report.before.answers.filter(Boolean).length
+ const notice=document.createElement('div');notice.className='axReady'
+ notice.innerHTML='<div class="row"><h3>Index ready · '+report.records.length+' records</h3><button class="primary">Publish instructions</button></div><p class="state">Preview only. No changes made to '+esc(host)+'.</p><p>'+(!change?'Answer coverage is unchanged.':change>0?change+' more questions returned answers.':-change+' fewer questions returned answers.')+'</p>'+(missing.length?'<p class="warn">Missing evidence · '+esc(missing.join(' · '))+'</p>'+(missing.includes(report.tasks[2])?'<p>Check that a public page states an amount and currency or an explicit free offer. Include that page in your next scan.</p>':''):'')+'<details><summary>Browse the indexed information</summary>'+report.records.map(r=>'<div class="record"><small>'+esc(r.topic)+' · '+esc(r.source)+'</small><p>'+esc(r.text)+'</p></div>').join('')+'</details>'
+ box.querySelector('section').prepend(notice)
+ const open=()=>{
+ show('<h2>Publish your agent index</h2><p>Review the records first. You need access to '+esc(host)+' to make these changes.</p><h3>1. Add the file</h3><p>Place it at <code>/agent-index.json</code> in the public site root. For Vercel projects with a public folder, use <code>public/agent-index.json</code>.</p><br><button class="secondary" id="fileAX">Download agent-index.json</button><h3>2. Link it and deploy</h3><p>Add this to the shared HTML head so clients can discover the index. Support varies by agent.</p><pre>'+esc(snippet)+'</pre><button class="secondary" id="copyAX">Copy link tag</button><h3>3. Verify after deployment</h3><p>Checks this exact file and the link tag in the first scanned page. Remove both to roll back.</p><br><button id="verifyAX" class="primary">Check live site</button><p role="status" id="verifyMsg"></p>')
+ $('#fileAX').onclick=download
+ $('#copyAX').onclick=async e=>{let b=e.currentTarget;try{await navigator.clipboard.writeText(snippet);b.textContent='Copied'}catch{b.textContent='Select the tag above to copy'}}
+ $('#verifyAX').onclick=async e=>{let b=e.currentTarget,msg=$('#verifyMsg');b.disabled=true;msg.textContent='Checking '+host+'…'
+ try{const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(index))),digest=Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('')
+ const res=await fetch('/api/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url,digest})})
+ const result=await res.json();if(!res.ok)throw Error(result.error)
+ msg.textContent=(result.matched?'Index matches. ':'Matching index not found. ')+(result.linked?'Link tag found.':'Link tag not found.')
+ notice.querySelector('.state').textContent=result.matched&&result.linked?'Verified on '+host+' · File and link found.':msg.textContent
+ }catch(err){msg.textContent='Verification incomplete. '+err.message}finally{b.disabled=false}}
+ }
+ notice.querySelector('button').onclick=open
+ $('#install').textContent='Publish agent index';$('#install').onclick=open
 }
