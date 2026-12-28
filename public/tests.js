@@ -121,17 +121,10 @@ async function geminiPanel(panel,pages,local){
  let report=cached; if(!report){const res=await fetch('/api/agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pages:data})})
  if(!res.headers.get('content-type')?.includes('json'))throw Error('Analysis interrupted (HTTP '+res.status+').')
  report=await res.json();if(!res.ok)throw Error(report.error);try{sessionStorage.setItem(cacheKey,JSON.stringify({fingerprint,report}))}catch{}}
- if(!panel.isConnected)return;const {before,after}=report
- const delta=(a,b,unit)=>a==null||b==null?'Unavailable':a===b?'Unchanged':Math.abs(a-b).toLocaleString()+' '+unit+(b<a?' fewer':' more')+(a?' ('+Math.round(100*Math.abs(a-b)/a)+'%)':'')
- const count=r=>r.answers.filter(Boolean).length
- status.textContent=(cached?'Restored from this tab · ':'')+report.sourceCount+' excerpts reduced to '+report.records.length+' source-linked records. Each version was tested independently.'
- const cell=(title,r)=>'<div><b>'+title+'</b><h3>'+count(r)+' / 5 candidate answers</h3><p>'+r.inputTokens+' input tokens · '+r.tokens+' total tokens</p><small>'+(r.ms/1000).toFixed(2)+' seconds</small></div>'
- const comparison=(a,b)=>!a&&!b?'No evidence returned':!a?'New candidate':!b?'Lost candidate':a.answer===b.answer?'Same answer':'Compare answers'
- const answer=a=>a?'<blockquote>'+esc(a.answer)+'</blockquote><details><summary>Check source</summary><p>'+esc(a.evidence.source)+'<br>'+esc(a.evidence.text)+'</p></details>':'<p>No supported answer</p>'
- out.innerHTML='<div class="benchGrid summary">'+cell('Original excerpts',before)+cell('Agent index only',after)+'</div><h3>'+delta(before.inputTokens,after.inputTokens,'input tokens')+'</h3><p>Validation used '+delta(before.tokens,after.tokens,'tokens')+'. Building the reusable index took '+report.preparationTokens+' tokens and '+(report.preparationMs/1000).toFixed(1)+' seconds separately.</p><p>These are candidate answers from one run. Check the sources for accuracy. No site actions were performed.</p><details><summary>Inspect the index</summary><pre>'+esc(JSON.stringify(report.records,null,2))+'</pre></details>'+report.tasks.map((q,i)=>{let a=before.answers[i],b=after.answers[i];return '<h3>'+esc(q)+'</h3><small>'+comparison(a,b)+'</small><div class="benchGrid"><div><b>Original</b>'+answer(a)+'</div><div><b>Agent index</b>'+answer(b)+'</div></div>'}).join('')+'<div class="tools" style="margin-top:16px"><button class="primary">Download agent index</button><button class="secondary">Download comparison</button></div>'
- out.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(i?report:{records:report.records},null,2)],{type:'application/json'}));a.download=i?'gemini-comparison.json':'agent-index.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)})
- connectIndex(report,pages,box);install.hidden=false
- }catch(e){status.textContent=e.message}finally{btn.disabled=false;btn.textContent='Run Gemini again'}
+ if(!panel.isConnected)return
+ status.textContent=(cached?'Restored from this tab · ':'')+report.sourceCount+' excerpts scanned · Original site unchanged'
+ reviewIndex(report,pages,box,out,install,btn,cacheKey,fingerprint)
+ }catch(e){status.textContent=e.message}finally{btn.disabled=false;btn.textContent='Start over'}
  }
  btn.onclick=()=>run(null)
  try{const prior=JSON.parse(sessionStorage.getItem(cacheKey));if(prior?.fingerprint===fingerprint&&panel.isConnected)run(prior.report)}catch{}
@@ -142,11 +135,8 @@ function connectIndex(report,pages,box){
  const index={records:report.records},text=JSON.stringify(index,null,2)
  const snippet='<link rel="alternate" type="application/json" href="/agent-index.json" title="Agent index">'
  const download=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download='agent-index.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
- const missing=report.tasks.filter((_,i)=>!report.after.answers[i])
- const change=report.after.answers.filter(Boolean).length-report.before.answers.filter(Boolean).length
- const notice=document.createElement('div');notice.className='axReady'
- notice.innerHTML='<div class="row"><h3>Index ready · '+report.records.length+' records</h3><button class="primary">Publish instructions</button></div><p class="state">Preview only. No changes made to '+esc(host)+'.</p><p>'+(!change?'Answer coverage is unchanged.':change>0?change+' more questions returned answers.':-change+' fewer questions returned answers.')+'</p>'+(missing.length?'<p class="warn">Missing evidence · '+esc(missing.join(' · '))+'</p>'+(missing.includes(report.tasks[2])?'<p>Check that a public page states an amount and currency or an explicit free offer. Include that page in your next scan.</p>':''):'')+'<details><summary>Browse the indexed information</summary>'+report.records.map(r=>'<div class="record"><small>'+esc(r.topic)+' · '+esc(r.source)+'</small><p>'+esc(r.text)+'</p></div>').join('')+'</details>'
- box.querySelector('section').prepend(notice)
+ const notice=box.querySelector('.release')
+ notice.querySelector('.getIndex').onclick=download
  const open=()=>{
  show('<h2>Publish your agent index</h2><p>Review the records first. You need access to '+esc(host)+' to make these changes.</p><h3>1. Add the file</h3><p>Place it at <code>/agent-index.json</code> in the public site root. For Vercel projects with a public folder, use <code>public/agent-index.json</code>.</p><br><button class="secondary" id="fileAX">Download agent-index.json</button><h3>2. Link it and deploy</h3><p>Add this to the shared HTML head so clients can discover the index. Support varies by agent.</p><pre>'+esc(snippet)+'</pre><button class="secondary" id="copyAX">Copy link tag</button><h3>3. Verify after deployment</h3><p>Checks this exact file and the link tag in the first scanned page. Remove both to roll back.</p><br><button id="verifyAX" class="primary">Check live site</button><p role="status" id="verifyMsg"></p>')
  $('#fileAX').onclick=download
@@ -159,6 +149,82 @@ function connectIndex(report,pages,box){
  notice.querySelector('.state').textContent=result.matched&&result.linked?'Verified on '+host+' · File and link found.':msg.textContent
  }catch(err){msg.textContent='Verification incomplete. '+err.message}finally{b.disabled=false}}
  }
- notice.querySelector('button').onclick=open
- $('#install').textContent='Publish agent index';$('#install').onclick=open
+ notice.querySelector('.steps').onclick=open
+ $('#install').onclick=open
+}
+
+function reviewIndex(report,pages,box,out,install,rerun,key,fingerprint){
+ const topics=['identity','offerings','pricing','registration','actions','other','overview']
+ const names=['Organisation','Products & services','Pricing','Registration','Visitor actions','Other','Overview']
+ const label=t=>names[topics.indexOf(t)]||t
+ const host=new URL(pages[0].url).hostname
+ const missing=()=>report.tasks.map((q,i)=>report.after.answers[i]?null:i).filter(i=>i!==null)
+ report.originalIndex??=report.after
+ report.checkedRecords??=report.records
+ report.history??=[]
+ const dirty=()=>JSON.stringify(report.records)!==JSON.stringify(report.checkedRecords)
+ let stage=dirty()||missing().length?2:3,busy=false,feedback='',selected=topics[missing()[0]??0]
+ function save(){try{sessionStorage.setItem(key,JSON.stringify({report,fingerprint}))}catch{feedback='Session storage is full. Keep this page open.'}}
+ function change(records){report.history.push(report.records);report.history=report.history.slice(-20);report.records=records;feedback=dirty()?'Index changed. Retest to update the results.':'Previous test restored.';save();render()}
+ function edit(topic,rec){
+ show('<h2>'+(rec?'Edit record':'Add evidence')+'</h2><form id="correction"><label>Topic<select id="topicAX">'+topics.map(t=>'<option '+(topic===t?'selected':'')+' value="'+t+'">'+label(t)+'</option>').join('')+'</select></label><label>Public fact<textarea id="factAX" required maxlength="1000" placeholder="Enter the exact terms, conditions or steps a visitor should know.">'+esc(rec?.text||'')+'</textarea></label><label>Supporting URL (optional)<input type="url" id="sourceAX" placeholder="https://…" value="'+esc(rec?.type==='Owner statement'&&rec.source.startsWith('https://')?rec.source:'')+'"></label><p>Saved as an owner statement. The next retest sends this text to Gemini. Only include facts you can publish.</p><label><input required type="checkbox" style="width:auto"> I confirm this information is accurate.</label><p role="alert"></p><button class="primary">Approve change</button></form>')
+ $('#correction').onsubmit=e=>{e.preventDefault()
+ let text=$('#factAX').value.trim(),source=$('#sourceAX').value.trim()
+ if(!text||source&&!/^https:\/\//i.test(source))return $('#correction [role=alert]').textContent='Enter a fact and use HTTPS for any source.'
+ selected=$('#topicAX').value
+ const next={id:rec?.id||'owner-'+crypto.randomUUID(),topic:selected,type:'Owner statement',source:source||'Owner statement for '+host,text}
+ $('#modal').close();change(rec?report.records.map(r=>r.id===rec.id?next:r):[next,...report.records])}
+ }
+ async function retest(){
+ if(busy)return
+ busy=true;rerun.disabled=true;feedback='Testing five questions against your revised index…';render()
+ try{
+ const r=await fetch('/api/agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revised:report.records})})
+ const result=await r.json()
+ if(!r.ok)throw Error(result.error)
+ if(JSON.stringify(result.tasks)!==JSON.stringify(report.tasks)||result.model!==report.model)throw Error('The test model or questions changed. Start a fresh scan.')
+ report.after=result.after;report.checkedRecords=report.records;report.retested=true;stage=3
+ feedback='Retest complete. Check the answers against their sources.';if(out.isConnected)save()
+ }catch(e){feedback='Retest failed. Your edits are still here. '+e.message}
+ finally{busy=false;rerun.disabled=false;if(out.isConnected)render()}
+ }
+ function details(a){return a?'<blockquote>'+esc(a.answer)+'</blockquote><details><summary>View evidence</summary><small>'+esc(a.evidence.type)+' · '+esc(a.evidence.source)+'</small><p>'+esc(a.evidence.text)+'</p></details>':'<p>No supported answer</p>'}
+ function render(){
+ const gaps=missing(),records=report.records,changed=dirty()
+ const count=r=>r.answers.filter(Boolean).length
+ const jump=(n,title)=>'<button class="secondary" data-jump="'+n+'">'+title+'</button>'
+ const saveReport='<button class="secondary" id="reportAX">Download comparison</button>'
+ let content=''
+ if(stage===1)content='<h3>What did the scan find?</h3><p>'+pages.length+' pages · '+report.sourceCount+' excerpts · '+count(report.before)+' of 5 questions returned candidate answers on the original site.</p>'+report.tasks.map((q,i)=>'<details><summary>'+esc(q)+'</summary>'+details(report.before.answers[i])+'</details>').join('')+'<br>'+jump(2,'Review index')
+ if(stage===2){
+ const guidance=['Describe the organisation and who it serves.','Name the products or services and their purpose.','Include a verified amount, currency and billing period, or explain the exact free offer.','Specify the registration entry point and the steps required.','Describe an action visitors can take and where to begin.']
+ content='<div class="row"><h3>'+records.length+' records · '+host.replace(/[^a-z0-9.-]/gi,'')+'</h3><div class="tools"><button id="undoAX" class="secondary" '+(!report.history.length?'disabled':'')+'>Undo</button><button id="addAX" class="secondary">Add fact</button></div></div>'
+ if(!changed&&gaps.length)content+=gaps.map(i=>'<div class="axReady row"><div><small>Missing evidence</small><h3>'+esc(report.tasks[i])+'</h3><p>'+guidance[i]+'</p></div><button class="primary" data-fix="'+i+'">Add '+label(topics[i]).toLowerCase()+'</button></div>').join('')
+ content+='<div class="topicMap">'+topics.map(t=>'<button class="'+(t===selected?'primary':'secondary')+'" data-topic="'+t+'">'+label(t)+' · '+records.filter(r=>r.topic===t).length+'</button>').join('')+'</div><div class="recordList">'+(records.filter(r=>r.topic===selected).map(r=>'<div class="record"><small>'+esc(r.type)+' · '+esc(r.source)+'</small><p>'+esc(r.text)+'</p><div class="tools"><button class="mutelink" data-edit="'+esc(r.id)+'">Edit</button><button class="mutelink" data-remove="'+esc(r.id)+'">Remove</button></div></div>').join('')||'<p>No records for this topic.</p>')+'</div><div class="row benchmarkFoot"><small>Retest sends the current index to Gemini once. API charges may apply.</small><button class="primary" id="retestAX" '+(!records.length?'disabled':'')+'>Retest five questions</button>'+(!changed?jump(3,'View results'):'')+'</div>'
+ }
+ if(stage===3){
+ const a=report.before,b=report.after,base=report.originalIndex
+ const metric=(title,r)=>'<div><b>'+title+'</b><h3>'+count(r)+' / 5 candidate answers</h3><small>'+r.inputTokens+' input tokens · '+r.tokens+' total tokens · '+(r.ms/1000).toFixed(1)+'s</small></div>'
+ content='<div class="benchGrid summary">'+metric('Original website',a)+metric(report.retested?'Revised index':'Agent index',b)+'</div><p>'+(report.retested?'Before edits the index returned '+count(base)+'/5 candidate answers. ':'')+'Index creation used '+report.preparationTokens+' tokens separately. Review the evidence before treating answers as correct.</p>'
+ content+=report.tasks.map((q,i)=>{let x=a.answers[i],y=b.answers[i],old=base.answers[i];let verdict=!y?(x?'Lost answer':'Missing evidence'):!old&&report.retested?'Recovered after edit':!x?'New answer':x.answer===y.answer?'Unchanged':'Compare answers'
+ return '<details class="taskAX" '+(!y||!old&&y?'open':'')+'><summary>'+esc(q)+' · '+verdict+'</summary><div class="benchGrid"><div><b>Original</b>'+details(x)+'</div><div><b>Current index</b>'+details(y)+'</div></div>'+(report.retested?'<details><summary>Before edits</summary>'+details(old)+'</details>':'')+'<button class="secondary" data-review="'+i+'">Review '+label(topics[i]).toLowerCase()+'</button></details>'}).join('')+'<div class="row benchmarkFoot">'+saveReport+jump(4,'Prepare to publish')+'</div>'
+ }
+ if(stage===4)content='<div class="release axReady"><h3>Publish to '+esc(host)+'</h3><p class="state">Preview only. No live changes have been made.</p><p>'+records.length+' records · '+records.filter(r=>r.type==='Owner statement').length+' owner statements · '+gaps.length+' unanswered questions</p><details><summary>Inspect the exact JSON</summary><pre>'+esc(JSON.stringify({records},null,2))+'</pre></details><div class="tools benchmarkFoot"><button class="secondary getIndex">Download agent index</button><button class="primary steps">Installation & verification</button></div></div>'
+ out.innerHTML='<fieldset class="axFlow" '+(busy?'disabled':'')+'><div class="topicMap">'+['Import','Discover','Optimise','Validate','Publish'].map((t,i)=>'<button data-jump="'+i+'" class="'+(stage===i?'primary':'secondary')+'" '+(changed&&i>2?'disabled':'')+'>'+t+'</button>').join('')+'</div><p role="status">'+esc(feedback)+'</p>'+content+'</fieldset>'
+ install.hidden=true
+ out.querySelectorAll('[data-jump]').forEach(b=>b.onclick=()=>{let n=Number(b.dataset.jump);if(!n)return $('#back').click();stage=n;feedback='';render()})
+ out.querySelectorAll('[data-topic]').forEach(b=>b.onclick=()=>{selected=b.dataset.topic;render()})
+ out.querySelectorAll('[data-fix]').forEach(b=>b.onclick=()=>edit(topics[b.dataset.fix]))
+ out.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>{selected=topics[b.dataset.review];stage=2;feedback='';render()})
+ out.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>edit(selected,records.find(r=>r.id===b.dataset.edit)))
+ out.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{if(confirm('Remove this record from the index?'))change(records.filter(r=>r.id!==b.dataset.remove))})
+ if(stage===2){
+ $('#addAX').onclick=()=>edit(selected)
+ $('#undoAX').onclick=()=>{report.records=report.history.pop();feedback='Change undone.';save();render()}
+ $('#retestAX').onclick=retest
+ }
+ if(stage===3)$('#reportAX').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...report,history:undefined},null,2)],{type:'application/json'}));a.download='comparison.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+ if(stage===4)connectIndex(report,pages,box)
+ }
+ render()
 }

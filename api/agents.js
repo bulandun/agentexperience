@@ -14,7 +14,15 @@ export async function POST(req){
  const denied=guard(req,3);if(denied)return denied
  if(!process.env.GEMINI_API_KEY)return json({error:'GEMINI_API_KEY is not configured on this deployment.'},503)
  try{
- let {pages}=await req.json()
+ const validate=async data=>{
+ const run=await ask('Answer the five questions in order using only the provided excerpts. Use the strongest supporting ID for each answer. Explain a concrete user action if the site describes one. A registration button is evidence of an entry point only. A currency or billing policy alone does not establish a price. For pricing quote the exact amount and currency or explicit free offer, preserving limits. Use null for unsupported answers. Return {"answers":[{"answer":"one sentence","id":"source id"}]} with exactly five items.',{questions:tasks,data})
+ return {ms:run.ms,tokens:run.tokens,inputTokens:run.inputTokens,answers:verify(run.value.answers,data)}
+ }
+ const {pages,revised}=await req.json()
+ if(revised!==undefined){
+  if(!Array.isArray(revised)||!revised.length||revised.length>60||JSON.stringify(revised).length>55000||new Set(revised.map(r=>r?.id)).size!==revised.length||revised.some(r=>!r||typeof r.id!=='string'||!r.id||typeof r.source!=='string'||typeof r.text!=='string'||!r.text.trim()||r.text.length>1000||typeof r.topic!=='string'))return json({error:'Supply between 1 and 60 valid records, up to 55,000 characters.'},400)
+  return json({model,tasks,after:await validate(revised)})
+ }
  if(!Array.isArray(pages)||!pages.length||pages.length>6||JSON.stringify(pages).length>60000)return json({error:'Invalid scan input.'},400)
  let evidence=pages.flatMap((p,n)=>p.items.slice(0,65).map((x,i)=>({id:n+'-'+i,source:p.url,type:x.type,text:String(x.s).slice(0,320)})))
  const candidates=unique(evidence)
@@ -24,11 +32,8 @@ export async function POST(req){
  if(!Array.isArray(discovery.value.selections))throw Error()
  const records=compact(candidates,discovery.value.selections)
  if(!records.length)return json({error:'No traceable records found. Try another page.'},422)
- const validate=async data=>{
- const run=await ask('Answer the five questions in order using only the provided excerpts. Use the strongest supporting ID for each answer. Explain a concrete user action if the site describes one. A registration button is evidence of an entry point only. A currency or billing policy alone does not establish a price. For pricing quote the exact amount and currency or explicit free offer, preserving limits. Use null for unsupported answers. Return {"answers":[{"answer":"one sentence","id":"source id"}]} with exactly five items.',{questions:tasks,data})
- return {ms:run.ms,tokens:run.tokens,inputTokens:run.inputTokens,answers:verify(run.value.answers,data)}
- }
  const [before,after]=await Promise.all([validate(evidence),validate(records)])
  return json({model,tasks,before,after,records,sourceCount:evidence.length,preparationTokens:discovery.tokens,preparationMs:discovery.ms,totalMs:Date.now()-start})
  }catch(e){return json({error:e.message.startsWith('Gemini returned')?e.message:'Gemini could not complete a grounded comparison. Please retry.'},502)}
 }
+
