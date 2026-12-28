@@ -1,11 +1,5 @@
-# Beyond Chat — Agency Lab
+# Agent Experience
 
-A standalone interactive UX prototype exploring human–agent collaboration beyond conventional chat. The demo uses simulated agent activity and a fixed urban-design scenario; no external services or AI APIs are required.
+Open index.html in a modern browser. No dependencies or build required.
 
-## Run locally
-
-Open `index.html` in a browser, or serve the repository root with any static web server. No build step required.
-
-## Explore
-
-Set agent autonomy, adjust priorities, toggle references, intervene at approval checkpoints, and use undo, redo or history to restore earlier decisions.
+Generate a searchable single-page business directory or import a trusted static page via HTML, file or a CORS-enabled URL. Review HTML changes, structured data and search tools, then download index.html for hosting. Projects save locally in the browser. Imported pages retain original scripts and dependencies on export. Check the changes on staging before deploying. Markup checks do not verify agent compatibility or task success.

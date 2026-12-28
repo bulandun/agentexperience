@@ -1,31 +1,4 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#eeeff3"><title>Beyond Chat — Agency Lab</title><link rel="stylesheet" href="style.css"></head>
-<body>
-<header class="top"><div class="brand"><div class="mark"><i></i><i></i><i></i></div><div><strong>Beyond Chat<span class="brand-dot">.</span></strong><small>AGENCY LAB</small></div></div><span class="project">Human × agent workspace</span><div class="topright"><span class="sim"><i></i> Simulation</span><button id="helpBtn" class="iconbtn" aria-label="About the prototype">?</button><button id="resetBtn" class="outline">Reset</button></div></header>
-<section class="objective"><div><div class="eyebrow">SHARED OBJECTIVE</div><h1 id="objectiveTitle">Design a cooler public square.</h1><p id="objectiveDesc">Explore low-energy ways to reduce heat and improve comfort in urban public space.</p></div><button class="outline edit" id="editObjective">Edit objective <span>✎</span></button></section>
-<div class="workspace">
-<aside class="scope"><div class="sidehead"><span>Direction</span><span class="mini">YOUR INPUT</span></div>
-<div class="scope-inner"><div class="label">Agent autonomy</div><div class="modes" id="modes">
-<button data-mode="guide"><span class="mode-icon">◉</span><div><b>Supervise</b><small>Approve every step</small></div><span class="radio"></span></button>
-<button data-mode="collab"><span class="mode-icon">◐</span><div><b>Collaborate</b><small>Decide together</small></div><span class="radio"></span></button>
-<button data-mode="delegate"><span class="mode-icon">◎</span><div><b>Delegate</b><small>Agent leads the work</small></div><span class="radio"></span></button></div><p class="mode-note" id="modeNote"></p>
-<div class="rule"></div><div class="label">Priorities</div><p class="muted">Shape the agent's direction.</p><div id="priorities"></div>
-<div class="rule"></div><div class="label">Constraints</div><div class="constraints"><span>✓ Low energy</span><span>✓ Public accessibility</span><span>✓ Realistic materials</span></div><button id="redirectBtn" class="redirect">Change direction <span>↗</span></button></div>
-<div class="sidefoot"><span class="avatar">H</span><div><b>You</b><small>Final decision maker</small></div></div>
-</aside>
-<main class="main"><div class="canvashead"><div><span class="eyebrow">SHARED WORKSPACE</span><h2>Work in progress</h2></div><div class="viewtoggle"><button class="active" data-view="canvas">Canvas</button><button data-view="history">History</button></div></div>
-<div class="progress" id="progress"></div>
-<div class="board" id="board"></div>
-<div id="historyView" class="history-view hidden"></div>
-<div class="bottom"><div class="undo"><button id="undoBtn" title="Undo last change">↶ <span>Undo</span></button><button id="redoBtn" title="Redo last change">↷ <span>Redo</span></button></div><span id="saveStatus">Changes are reversible</span><div class="bottomright"><span id="runningState"></span><button id="runBtn" class="primary">Ⅱ Pause agent</button></div></div>
-</main>
-<aside class="agent"><div class="sidehead"><span>Agent</span><span id="agentBadge" class="badge"></span></div>
-<div class="agentbody"><div class="agent-identity"><div class="orb"><span></span></div><div><b>Research agent</b><small id="agentRole">Collaborative mode</small></div></div>
-<div class="now"><span class="eyebrow">CURRENT ACTION</span><b id="currentAction"></b><p id="actionDetail"></p><div class="meter"><i id="meterFill"></i></div></div>
-<div id="checkpoint"></div>
-<div class="activity-head"><span>Activity</span><button id="clearFocus" class="textbtn">View history</button></div><div id="activity" class="activity" aria-live="polite"></div></div>
-<div class="agentfoot"><i></i><span>Simulated actions · no external access</span></div></aside>
-</div>
-<footer><span>Beyond Chat / Interface study</span><span>Intent · Agency · Control</span></footer>
-<dialog id="modal"><form id="modalForm"><div class="modalhead"><h2 id="modalTitle"></h2><button type="button" class="iconbtn" id="closeModal" aria-label="Close">×</button></div><div id="modalContent"></div><div class="modalactions"><button type="button" class="outline" id="cancelModal">Cancel</button><button type="submit" class="primary" id="applyModal">Apply</button></div></form></dialog>
-<script src="app.js"></script></body></html>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agent Experience — AX Studio</title><link rel="stylesheet" href="style.css">
+<header><button class="brand" id="home"><span id="logo"></span>Agent Experience</button><nav><button id="projects">Projects</button><button id="guide">How it works</button><span class="avatar">BD</span></nav></header>
+<main id="app"></main><dialog id="modal"><button id="close" aria-label="Close">×</button><article></article></dialog>
+<script src="app.js"></script></html>
