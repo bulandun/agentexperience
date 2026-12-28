@@ -8,4 +8,6 @@ Documents and catalogues are processed locally. PDF.js is installed at setup. No
 
 ## Vercel
 
-Import the repository root with preset Other. vercel.json serves public and Node functions under api. Configure GEMINI_API_KEY as a sensitive server variable, with optional GEMINI_MODEL. Redeploy on changes. Each manual Gemini analysis sends public website excerpts to Google for four calls. The index is exported separately. Review evidence before use. Protect deployments and set provider quotas before sharing. In-memory limits are per instance only. The Cloudflare build does not include Gemini.
+Import the repository root with preset Other. vercel.json serves public and Node functions under api. Configure GEMINI_API_KEY as a sensitive server variable, with optional GEMINI_MODEL. Redeploy on changes. Each manual Gemini analysis sends public website excerpts to Google for three calls. The index is exported separately. Review evidence before use. Protect deployments and set provider quotas before sharing. In-memory limits are per instance only. The Cloudflare build does not include Gemini.
+
+Run node indexer.test.mjs to verify pricing, source scoping and coverage. The index-only comparison excludes the original corpus in the second validation call and reports preparation separately.
