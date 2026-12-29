@@ -63,6 +63,7 @@ function guidedWebsite(pages,demo){
  }
  function provenance(r){
  if(r.type==='Owner statement'||(r.original!==undefined&&r.original!==r.text))return 'Owner statement'
+ if(r.type==='AX draft')return 'AX draft'
  return base?.origins?.[r.id]||'Website excerpt'
  }
  function processMap(){
@@ -73,7 +74,7 @@ function guidedWebsite(pages,demo){
  const rows=[...records].sort((a,b)=>Number(b.type==='Owner statement')-Number(a.type==='Owner statement')||b.text.length-a.text.length).map(r=>{
  const prior=original.find(x=>x.id===r.id)
  const topic=topics[groups.findIndex(g=>g.includes(r.topic))]||r.topic
- return '<article class="sourcePair"><div><small>Original · '+esc(prior?.type||'New fact')+'</small><p>'+esc(prior?.text||'No original passage')+'</p><small>'+esc(prior?.source||'Supplied by the owner')+'</small></div><div><small>'+esc(provenance(r))+' → '+esc(topic)+'</small><p>'+esc(r.text)+'</p><small>'+esc(r.id)+' · '+esc(r.topic)+' · '+(prior?.text===r.text?'Wording preserved':'Owner text')+'</small></div></article>'
+ return '<article class="sourcePair"><div><small>Original · '+esc(prior?.type||'New fact')+'</small><p>'+esc(prior?.text||'No original passage')+'</p><small>'+esc(prior?.source||'Supplied by the owner')+'</small></div><div><small>'+esc(provenance(r))+' → '+esc(topic)+'</small><p>'+esc(r.text)+'</p><small>'+esc(r.id)+' · '+esc(r.topic)+' · '+(prior?.text===r.text?'Wording preserved':r.type==='AX draft'?'Rewritten by AX':'Owner text')+'</small></div></article>'
  })
  const used=new Set(records.map(r=>r.id))
  const excluded=original.filter(r=>!used.has(r.id))
@@ -90,7 +91,7 @@ function guidedWebsite(pages,demo){
  if(e.step==='selection'){
  const r=original.find(x=>x.id===e.id)
  if(!r)return
- log('Candidate · '+e.topic+' · '+r.id,r.text,e.id)
+ log((e.draft?'AX draft':'Candidate')+' · '+e.topic+' · '+r.id,e.draft||r.text,e.id)
  q('#streamAX').textContent='Selecting passages · '+events.filter(x=>x.id).length+' candidates returned'
  }
  if(e.step==='answer'){
@@ -171,13 +172,19 @@ function guidedWebsite(pages,demo){
  const approved=()=>choices.filter(c=>c.decision==='accepted')
  function compareRecommendation(i){
  const rows=choices[i].rows
- const pairs=rows.slice().sort((a,b)=>Number(b.text!==b.original)-Number(a.text!==a.original)).map(r=>{
+ const priority=r=>r.text!==r.original?3:r.type==='AX draft'?2:r.text.length>30?1:0
+ const pairs=rows.slice().sort((a,b)=>priority(b)-priority(a)).map(r=>{
  const prior=original.find(x=>x.id===r.id)
  const changed=r.text!==r.original
- const note=!r.text?'Excluded from this proposal':changed?'Owner statement · '+(prior?'Edited wording':'New fact'):'Wording preserved · '+provenance(r)
+ const words=s=>s.trim().split(/\s+/).length
+ const summary=prior?'Agent rewrite · '+words(prior.text)+' → '+words(r.text)+' words · '+r.topic:'Agent rewrite'
+ const note=!r.text?'Excluded from this proposal':changed?'Owner statement · '+(prior?'Edited wording':'New fact'):r.type==='AX draft'?summary:'Source text only · '+provenance(r)
  const before=prior?'<p>'+esc(prior.text)+'</p><small>'+esc(prior.source)+'</small>':'<p>No matching passage in the original selection.</p>'
- const after=r.text?'<p><strong>'+esc(r.topic)+'</strong> · Record '+esc(r.id)+'</p><p>'+esc(r.text)+'</p>':'<p>This passage will be left out.</p>'
- return '<div class="sourcePair"><div><small><strong>Original website</strong></small>'+before+'</div><div><small><strong>AX optimised</strong></small>'+after+'<small>'+esc(note)+'</small></div></div>'
+ const rewritten=r.type==='AX draft'&&!changed
+ const heading=!r.text?'Excluded':changed?'Your wording':rewritten?'AX optimised · Draft':'Keep original'
+ const after=!r.text?'<p>This passage will be left out.</p>':changed||rewritten?'<p>'+esc(r.text)+'</p>':'<p>Index the original wording under <strong>'+esc(r.topic)+'</strong>. No rewrite proposed.</p>'
+ const gap=rewritten&&r.gap?'<p><strong>Missing from this passage</strong> · '+esc(r.gap)+'</p>':''
+ return '<div class="sourcePair"><div><small><strong>Original website</strong></small>'+before+'</div><div><small><strong>'+heading+'</strong></small>'+after+gap+'<small>'+esc(note)+'</small></div></div>'
  })
  if(!pairs.length){
  const cited=base.before.answers[i]?.evidence
@@ -188,17 +195,17 @@ function guidedWebsite(pages,demo){
  }
  function recommend(){
  const order=topics.map((_,i)=>i).sort((a,b)=>Number(!!base.before.answers[a])-Number(!!base.before.answers[b]))
- draw('<h2>Choose what to improve</h2>'+processMap()+'<p class="fineAX">Compare each website passage with its proposed Agent record. AX adds a topic and a reference so the Agent can find and cite the text. Only accepted records enter the preview. Your website stays unchanged.</p><div id="recommendList">'+order.map(i=>{
+ draw('<h2>Choose what to improve</h2>'+processMap()+'<p class="fineAX">The Agent proposed '+base.suggested.filter(r=>r.type==='AX draft').length+' rewrites for a separate index. Other passages keep their wording. Check drafts against the original. Step 04 tests whether the changes help. Accepting a topic includes all its passages. Use Edit to correct or remove any of them. Only accepted records enter the preview. Your website stays unchanged.</p><div id="recommendList">'+order.map(i=>{
  const c=choices[i],missing=!base.before.answers[i],rows=c.rows.filter(r=>r.text.trim())
- return '<article class="recAX" data-state="'+c.decision+'"><small>'+benefits[i]+' · '+(missing?'High priority · Owner review needed':'Normal priority · Low effort')+'</small><h3>'+titles[i]+'</h3><p>'+esc(base.tasks[i])+'</p><p>' + (missing?(rows.length?'No usable citation in the original test. '+advice[i]:'A verified fact is needed before you can accept.'):'Keep the evidence behind this answer easy to retrieve.')+'</p>'+compareRecommendation(i)+'<div class="row"><button class="secondary" data-choose="'+i+'" aria-pressed="'+(c.decision==='accepted')+'" '+(!rows.length?'disabled':'')+'>'+(c.decision==='accepted'?'✓ Accepted':'Accept')+'</button><button class="secondary" data-edit-guide="'+i+'">'+(rows.length?'Edit':'Add fact')+'</button><button class="mutelink" data-reject="'+i+'">'+(c.decision==='rejected'?'Rejected':'Reject')+'</button></div></article>'
- }).join('')+'</div><div class="barAX"><strong>'+approved().length+' of 5 accepted</strong><button class="mutelink" id="approveAll">Accept remaining passages</button><button class="primary" id="buildGuide" '+(!approved().length?'disabled':'')+'>Implement selected →</button></div>')
+ return '<article class="recAX" data-state="'+c.decision+'"><small>'+benefits[i]+' · '+(missing?'High priority · Owner review needed':'Normal priority · Low effort')+'</small><h3>'+titles[i]+'</h3><p>'+esc(base.tasks[i])+'</p><p>' + (missing?(rows.length?'No usable citation in the original test. '+advice[i]:'A verified fact is needed before you can accept.'):'The original Agent cited a source. Check that the proposal preserves the facts and conditions.')+'</p>'+compareRecommendation(i)+'<div class="row"><button class="secondary" data-choose="'+i+'" aria-pressed="'+(c.decision==='accepted')+'" '+(!rows.length?'disabled':'')+'>'+(c.decision==='accepted'?'✓ Accepted':'Accept')+'</button><button class="secondary" data-edit-guide="'+i+'">'+(rows.length?'Edit':'Add fact')+'</button><button class="mutelink" data-reject="'+i+'">'+(c.decision==='rejected'?'Rejected':'Reject')+'</button></div></article>'
+ }).join('')+'</div><div class="barAX"><strong>'+approved().length+' of 5 accepted</strong><button class="mutelink" id="approveAll">Accept remaining topics</button><button class="primary" id="buildGuide" '+(!approved().length?'disabled':'')+'>Implement selected →</button></div>')
  function decide(i,d){invalidate();choices[i].decision=d;recommend()}
  main.querySelectorAll('[data-choose]').forEach(b=>b.onclick=()=>decide(+b.dataset.choose,'accepted'))
  main.querySelectorAll('[data-reject]').forEach(b=>b.onclick=()=>decide(+b.dataset.reject,'rejected'))
  main.querySelectorAll('[data-edit-guide]').forEach(b=>b.onclick=()=>edit(+b.dataset.editGuide))
  q('#approveAll').onclick=()=>{invalidate();for(const c of choices)if(c.decision==='pending'&&c.rows.some(r=>r.text.trim()))c.decision='accepted';recommend()}
  q('#buildGuide').onclick=()=>{
- records=choices.flatMap((c,i)=>c.decision!=='accepted'?[]:c.rows.filter(r=>r.text.trim()).map(({original,...r})=>r.text===original?r:{...r,type:'Owner statement',source:'Owner statement · '+pages[0].url}))
+ records=choices.flatMap((c,i)=>c.decision!=='accepted'?[]:c.rows.filter(r=>r.text.trim()).map(({original,gap,...r})=>r.text===original?r:{...r,type:'Owner statement',source:'Owner statement · '+pages[0].url}))
  go(2)
  }
  }
@@ -218,8 +225,9 @@ function guidedWebsite(pages,demo){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
  }
  function implement(){
+ const drafts=records.filter(r=>r.type==='AX draft').length
  const edits=records.filter(r=>r.type==='Owner statement').length
- draw('<section class="focusAX"><div class="agentTop">'+robot+'<strong>Preview ready</strong></div><h2>'+records.length+' records in your Agent index</h2><p>AX created a separate file so an Agent can retrieve information by topic without reading every page. It contains '+(records.length-edits)+' copied passages and '+edits+' owner statements. Your website is unchanged.</p><div class="row"><button class="primary" id="verifyGuide">Validate with a fresh Agent →</button><button class="secondary" id="previewFile">Download preview</button></div><small>One Agent call sends the preview and the original questions to Google. Charges may apply.</small></section>'+transformation()+'<h3>What you approved</h3>'+choices.map((c,i)=>'<div class="diffAX"><span>'+topics[i]+'</span><strong>'+(c.decision==='accepted'?c.rows.filter(r=>r.text).length+' included':c.decision==='rejected'?'Rejected':'Skipped')+'</strong></div>').join('')+sources(records,'Inspect exactly what the Agent will read'))
+ draw('<section class="focusAX"><div class="agentTop">'+robot+'<strong>Preview ready</strong></div><h2>'+records.length+' records in your Agent index</h2><p>AX created a separate file so an Agent can retrieve information by topic without reading every page. It contains '+drafts+' AX drafts, '+(records.length-edits-drafts)+' original passages and '+edits+' owner statements. Your website is unchanged.</p><div class="row"><button class="primary" id="verifyGuide">Validate with a fresh Agent →</button><button class="secondary" id="previewFile">Download preview</button></div><small>One Agent call sends the preview and the original questions to Google. Charges may apply.</small></section>'+transformation()+'<h3>What you approved</h3>'+choices.map((c,i)=>'<div class="diffAX"><span>'+topics[i]+'</span><strong>'+(c.decision==='accepted'?c.rows.filter(r=>r.text).length+' included':c.decision==='rejected'?'Rejected':'Skipped')+'</strong></div>').join('')+sources(records,'Inspect exactly what the Agent will read'))
  q('#previewFile').onclick=()=>download({records},'agent-index.json')
  q('#verifyGuide').onclick=()=>run(true)
  }
