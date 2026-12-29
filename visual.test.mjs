@@ -28,3 +28,9 @@ const specialist=await visual([{data,alt:'Rodent optic nerve'}],async(_,input,st
 assert.equal(specialist.items[0].status,'uncertain')
 assert.equal(specialist.items[0].draft,'')
 assert.ok(!specialist.items[0].reason.includes('Accurate'))
+const partial=await visual([{data,alt:'Lake'}],async(_,input,stream,parts)=>{
+ if(parts)return {value:{observations:['Blue water']}}
+ throw Error('no review')
+})
+assert.equal(partial.partial,true)
+assert.equal(partial.items[0].seen,'Blue water')
