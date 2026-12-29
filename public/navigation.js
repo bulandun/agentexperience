@@ -163,6 +163,7 @@ function automaticStudy(panel,graph,summaries,checks,excerpts,readingBox,lens){
  proposals.innerHTML=''
  final.innerHTML='<section>'+approved.map(c=>'<p>'+esc(c.prior?.label||'New shortcut')+' → <strong>'+esc(c.link.label)+'</strong> · '+esc(q('#result'+c.i).textContent)+'</p>').join('')+'<details><summary>Inspect preview links</summary><pre style="white-space:pre-wrap">'+esc(html)+'</pre></details><button class="secondary">Download comparison</button></section>'
  final.querySelector('button').onclick=()=>download({...data,approved,after,verdict,html})
+ repeatTest(final,data,tests,[links,revised])
  }catch(err){status.textContent='Retest incomplete · '+err.message;rows.forEach((r,i)=>{card(i,'preview').innerHTML='';q('#result'+i).textContent=reasons[r.outcome]})}
  finally{lens.finish();button.disabled=false;boxes.forEach(b=>b.disabled=false)}
  }

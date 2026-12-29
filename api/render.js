@@ -17,12 +17,12 @@ export async function POST(req){
  const result=await capture(await browser.newPage(),new URL(url).href,publicFetch)
  await browser.close();browser=null
  const task='What does the page offer and which visible control would you choose to get started?'
- const instruction='Use only this input. Return JSON {"offer":"one short sentence","action":"exact visible control label or empty string","location":"approximate position or empty string"}. Do not invent an action or claim it works.'
+ const instruction='Use only this input. Multiple screenshots, if supplied, show the same page at successive scroll positions. Return JSON {"offer":"one short sentence","action":"exact visible control label or empty string","location":"approximate position or empty string"}. Do not invent an action or claim it works.'
  const second=process.env.AX_SECOND_MODEL||'gemini-3.1-flash-lite'
  const models=[...new Set([model,second])]
  const read=async (source,id)=>{
  try{
- const run=await ask(instruction,source==='screen'?{task}:{task,nodes:result.tree.nodes},undefined,source==='screen'?[{inlineData:{mimeType:'image/jpeg',data:result.image}}]:[],id)
+ const run=await ask(instruction,source==='screen'?{task}:{task,nodes:result.tree.nodes},undefined,source==='screen'?[result.image,...result.panels.map(x=>x.data)].map(data=>({inlineData:{mimeType:'image/jpeg',data}})):[],id)
  if(typeof run.value?.offer!=='string'||typeof run.value.action!=='string')throw Error()
  const action=run.value.action.slice(0,140)
  return {model:id,source,offer:run.value.offer.slice(0,260),action,location:source==='screen'?String(run.value.location||'').slice(0,90):'',tokens:run.tokens,matched:!!action&&result.tree.nodes.some(n=>!['heading','image','img','navigation','main'].includes(n.role.toLowerCase())&&n.name.toLowerCase()===action.toLowerCase())}
