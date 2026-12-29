@@ -1,4 +1,4 @@
-function guidedWebsite(pages,demo){
+function guidedWebsite(pages,demo,task){
  const intro=$('#back').parentElement.querySelector('p.muted')
  intro.textContent=(demo?'Example · ':'')+pages.length+' public pages · Your live website is unchanged'
  const main=document.createElement('div'),advanced=document.createElement('details')
@@ -7,7 +7,13 @@ function guidedWebsite(pages,demo){
  advanced.innerHTML='<summary>Advanced · HTML and page previews</summary><div id="advancedTools"></div>'
  while(intro.nextSibling)advanced.lastElementChild.append(intro.nextSibling)
  intro.after(main,advanced)
- const navTest=document.createElement("section");navTest.className="guided workAX focusAX";main.after(navTest);if(typeof navigationTest==='function')navigationTest(navTest,pages)
+ const navTest=document.createElement('section')
+ navTest.className='guided workAX'
+ const optional=document.createElement('details')
+ optional.className='advancedAX'
+ optional.innerHTML='<summary>Optional · Test content and citations</summary>'
+ main.before(navTest,optional);optional.append(main)
+ navigationTest(navTest,pages,task)
  const pagesData=pages.map(p=>{let size=0;return {url:p.url,items:axSnapshot(p,'raw').items.slice(0,65).filter(x=>(size+=JSON.stringify(x).length)<8000)}})
  const topics=['Purpose','Offer','Pricing','Getting started','Using the service']
  const advice=['Describe what you do and who you help.','Describe a specific product or service and its benefits.','Publish a price, billing period or the conditions of a free offer.','Add a clearly labelled way to register, book or enquire.','Show the steps for completing this task.']
@@ -283,6 +289,5 @@ function guidedWebsite(pages,demo){
  mountTests(pages,demo,JSON.parse(JSON.stringify(report)))
  }
  }
- if(!demo)run(false)
- else{draw('<section class="focusAX"><h2>Try the nursery example</h2><p>Two Agent calls use these sample pages. Charges may apply.</p><button class="primary" id="sampleGo">Start analysis</button></section>');q('#sampleGo').onclick=()=>run(false)}
+ {draw('<section class="focusAX"><h2>Check five questions against the page text</h2><p>Two Agent calls send public excerpts to Google. Charges may apply.</p><button class="primary" id="sampleGo">Start analysis</button></section>');q('#sampleGo').onclick=()=>run(false)}
 }

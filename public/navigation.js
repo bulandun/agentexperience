@@ -1,23 +1,28 @@
-// Only render generated, escaped markup in the test frame. No imported scripts or requests.
-function navigationTest(root,pages){
+// Extract static link choices without executing imported page scripts.
+function navigationTest(root,pages,initialTask){
  const find=s=>root.querySelector(s)
  const url=(s,b)=>{try{const u=new URL(s,b);u.hash='';return u.protocol==='https:'&&!u.username&&!u.password?u.href:''}catch{return ''}}
  const start=url(pages[0].url)
  if(!start)return
- const doc=parse(pages[0].raw)
- const base=url(doc.querySelector('base[href]')?.getAttribute('href')||start,start)||start
  const clean=s=>String(s||'').replace(/\s+/g,' ').trim().slice(0,120)
+ const graph=pages.map(page=>{
+ const here=url(page.url)
+ const doc=parse(page.raw)
+ const base=url(doc.querySelector('base[href]')?.getAttribute('href')||here,here)||here
  const links=[]
  for(const el of doc.querySelectorAll('a[href]')){
  if(el.closest('[hidden],[aria-hidden="true"],noscript,template'))continue
  const href=url(el.getAttribute('href'),base)
- if(!href||href===start)continue
+ if(!href||href===here)continue
  const label=clean(el.getAttribute('aria-label')||el.textContent.trim()||el.querySelector('img')?.alt||el.title)
  if(!links.some(x=>x.href===href&&x.label===label))links.push({label,href})
  }
+ return {href:here,label:clean(page.name),links}
+ })
+ const links=graph[0].links
  const targets=pages.slice(1).filter(p=>url(p.url)&&url(p.url)!==start&&new URL(p.url).origin===new URL(start).origin)
- root.innerHTML='<h3>Can an Agent find the right page?</h3>'
- if(!targets.length||links.length>80){
+ root.innerHTML='<h3>01 · Define the task</h3>'
+ if(!targets.length||graph.some(p=>p.links.length>80)){
  root.innerHTML+='<p>'+(!targets.length?'This test needs a second scanned page on the same site.':'This page exceeds the 80-link test limit. No links were silently removed.')+'</p>'
  return
  }
@@ -37,94 +42,95 @@ function navigationTest(root,pages){
  })
  const rank=x=>/register|sign.?up|create.account/i.test(x.href)?0:/pricing|plans|contact|book/i.test(x.href)?1:2
  suggested.sort((a,b)=>rank(a)-rank(b))
- root.innerHTML+='<p>Compare the first click from two independent Agent runs. AX adds one link to a copy of the starting menu. Both runs keep the same extracted links. Write the goal in customer language and check the selected page before running.</p><form><label>Expected page · only used for scoring<select name="destination">'+suggested.map((x,i)=>'<option value="'+i+'">'+esc(x.href)+'</option>').join('')+'</select></label><div class="tools"><label style="flex:1">Customer goal<input required maxlength="160" name="goal" placeholder="What is the customer trying to do?"></label><label style="flex:1">Proposed link text<input required maxlength="120" name="label"></label></div><p class="fineAX">Starting page · '+esc(start)+' · '+links.length+' distinct link and label pairs. This tests navigation in a static browser copy. It cannot check live forms, login or JavaScript controls.</p><div class="row"><button class="primary">Test both versions</button><small>Two Agent calls · charges may apply</small></div></form><div class="navResult" aria-live="polite"></div>'
- const form=find('form'),{goal,label,destination}=form.elements,out=find('.navResult')
- function reset(){
+ const match=initialTask&&suggested.find(t=>/sign.?up|register|join/i.test(initialTask)&&rank(t)===0||/pric|cost/i.test(initialTask)&&/pric|plans/i.test(t.href)||/terms|privacy|about|contact/i.test(initialTask)&&initialTask.toLowerCase().includes(new URL(t.href).pathname.slice(1).toLowerCase()))
+ root.innerHTML+='<section class="focusAX"><form><label>Customer task<input name="goal" required maxlength="160" placeholder="Where can I find the opening hours?"></label><label>Success means reaching this page<select name="destination" required><option value="">Select the correct page</option>'+suggested.map((t,i)=>'<option value="'+i+'">'+esc(t.href)+'</option>').join('')+'</select></label><p class="fineAX">AX checks links from the scanned HTML, starting at '+esc(start)+'. The Agent can follow up to four links. Live forms, login and JavaScript interactions are outside this test.</p><button class="primary">Run original Agent →</button><small>Up to four calls per run. Google receives the goal and page links. Charges may apply.</small></form></section><div class="routeLog" aria-live="polite"></div><div class="fixPanel"></div>'
+ const form=find('form'),{goal,destination}=form.elements,log=find('.routeLog'),fix=find('.fixPanel')
+ goal.value=initialTask||''
+ if(match)destination.value=String(suggested.indexOf(match))
+ let defaultGoal=''
+ destination.onchange=()=>{
  const t=suggested[+destination.value]
- label.value=t.label
- goal.value=t.goal
- out.innerHTML=''
+ if(!goal.value||goal.value===defaultGoal)goal.value=defaultGoal=t?.goal||''
  }
- destination.onchange=reset;reset()
- form.oninput=()=>out.innerHTML=''
- form.onsubmit=async e=>{
- e.preventDefault()
- const target=suggested[+destination.value],task=goal.value.trim(),added={href:target.href,label:label.value.trim()}
- if(!task||!added.label){out.textContent='Enter a goal and link text.';return}
- if(links.some(x=>x.href===added.href&&x.label===added.label)){out.textContent='That link already exists. Try a more descriptive label.';return}
- const snippet='<a href="'+esc(added.href)+'">'+esc(added.label)+'</a>'
- const sides=[links,[added,...links]],results=[]
- const controls=[...form.elements]
- controls.forEach(x=>x.disabled=true)
- out.innerHTML='<div class="sourcePair">'+['Original','AX preview'].map((n,i)=>'<div><strong>'+n+'</strong><p>Waiting for Agent</p><iframe title="'+n+' navigation" sandbox="allow-same-origin" style="width:100%;height:180px;border:0"></iframe></div>').join('')+'</div><section></section>'
- const boxes=out.querySelectorAll('.sourcePair>div'),summary=out.querySelector('section')
- try{
- const frames=await Promise.all(sides.map((rows,i)=>new Promise((resolve,reject)=>{
- const f=boxes[i].querySelector('iframe')
- const timer=setTimeout(()=>reject(Error('Preview unavailable.')),5000)
- f.onload=()=>{
- const d=f.contentDocument
- if(!d?.querySelector("nav"))return
- clearTimeout(timer)
- d.querySelectorAll('a').forEach((a,j)=>a.onclick=e=>{
- e.preventDefault()
- const opened=d.getElementById('page'+j)
- d.querySelector('nav').hidden=true
- opened.style.display='block'
- opened.setAttribute('data-opened','true')
- })
- resolve(d)
- }
- f.srcdoc='<meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; style-src &apos;unsafe-inline&apos;"><style>body{background:#101118;color:#eee;font:14px system-ui;overflow-wrap:anywhere}a{display:block;color:#c6baff;padding:8px}article{display:none}</style><nav>'+rows.map((x,j)=>'<a href="#page'+j+'">'+esc(x.label||x.href)+'</a>').join('')+'</nav>'+rows.map((x,j)=>{
- const page=pages.find(p=>url(p.url)===x.href)
- return '<article id="page'+j+'"><b>'+esc(page?.name||'Outside scanned pages')+'</b><p>'+esc(x.href)+'</p></article>'
- }).join('')
- })))
- const read=async()=>{
- const res=await fetch('/api/agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'navigation',task,links,added}),signal:AbortSignal.timeout(100000)})
+ form.oninput=()=>{log.innerHTML='';fix.innerHTML=''}
+ const reasons={reached:'Target page found','dead-end':'No further links',loop:'Agent revisited a page',outside:'Link outside the scan · inconclusive',limit:'Four-click limit reached','no-choice':'Agent found no useful link'}
+ async function run(menu,task,target,box){
+ const events=[],now=Date.now()
+ box.innerHTML='<p>Reading the starting page…</p>'
+ const res=await fetch('/api/agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'journey',task,target,graph:menu}),signal:AbortSignal.timeout(115000)})
  if(!res.ok)throw Error((await res.json()).error||'Test unavailable.')
- return res.body.pipeThrough(new TextDecoderStream())
- }
- // Send both menus without disclosing the expected URL or the baseline result.
- boxes[0].querySelector('p').textContent='Agent choosing a link…'
- let buffer=''
- const reader=(await read()).getReader()
+ const reader=res.body.pipeThrough(new TextDecoderStream()).getReader()
+ let buffer='',clicks=0,here=start
  while(true){
- const {value:chunk,done}=await reader.read()
- if(done)break
- buffer+=chunk
- const lines=buffer.split('\n');buffer=lines.pop()
+ const {value,done}=await reader.read()
+ if(done)throw Error('Stream ended early. No score recorded.')
+ const lines=(buffer+value).split('\n');buffer=lines.pop()
  for(const line of lines){
  if(!line)continue
- const event=JSON.parse(line)
- if(event.error)throw Error(event.error)
- const i=results.length,rows=sides[i],j=event.choice
- if(event.side!==i||!rows||j!==null&&!rows[j])throw Error('Incomplete Agent decision.')
- const picked=rows[j],status=boxes[i].querySelector('p')
- let reached=false
+ const e=JSON.parse(line)
+ if(e.error)throw Error(e.error)
+ events.push({...e,elapsedMs:Date.now()-now})
+ if(e.step==='looking'){
+ box.lastElementChild.textContent='Choosing from '+e.count+' links on '+e.page
+ }else if(e.step==='decision'){
+ const picked=menu.find(p=>p.href===here)?.links[e.choice]
+ if(e.page!==here||e.choice!==null&&(!picked||picked.href!==e.link?.href))throw Error('Route could not be verified.')
  if(picked){
- status.textContent='Opening '+(picked.label||picked.href)
- const d=frames[i],a=d.querySelectorAll('a')[j]
- a.click()
- const opened=d.querySelector('[data-opened]')
- if(opened?.id!=='page'+j)throw Error('Browser could not confirm the click. No score recorded.')
- reached=opened.querySelector('p').textContent===target.href
+ here=picked.href
+ box.lastElementChild.textContent=++clicks+'  ·  '+(picked.label||'Unlabelled link')+' → '+here
+ box.insertAdjacentHTML('beforeend','<p>Checking destination…</p>')
  }
- status.textContent=(reached?'Matched target link':picked?'Different link':'No link chosen')+' · '+(picked?.label||picked?.href||'No click')+' · '+(event.tokens??'Unknown')+' tokens'
- results.push({...event,picked,reached})
- if(!i)boxes[1].querySelector('p').textContent='Fresh Agent choosing a link…'
+ }else if(e.step==='complete'){
+ if((here===target)!==(e.outcome==='reached'))throw Error('Destination mismatch.')
+ const tokens=events.filter(x=>x.step==='decision').reduce((n,x)=>n===null||x.tokens==null?null:n+x.tokens,0)
+ box.lastElementChild.textContent=reasons[e.outcome]
+ box.insertAdjacentHTML('beforeend','<strong>'+clicks+' clicks · '+(tokens??'Unknown')+' tokens · '+((Date.now()-now)/1000).toFixed(1)+' s</strong>')
+ return {model:e.model,outcome:e.outcome,clicks,tokens,events}
  }
  }
- if(results.length!==2)throw Error('Incomplete comparison.')
- const [a,b]=results
- const improved=!a.reached&&b.reached
- summary.innerHTML='<h4>'+(improved?'Target link chosen only with AX':a.reached&&b.reached?'Both chose the target link':a.reached?'Regression · Keep the original':'Neither chose the target link')+'</h4><p>One trial per version. Confirm the destination is useful and repeat with different customer wording before publishing.</p><details><summary>Inspect proposed HTML</summary><pre>'+esc(snippet)+'</pre><p>Placement · first link in the starting page navigation. Nothing published.</p></details><button class="secondary">Download navigation report</button>'
- summary.querySelector('button').onclick=()=>{
+ }
+ }
+ const lock=v=>Array.from(form.elements).forEach(x=>x.disabled=v)
+ form.onsubmit=async e=>{
+ e.preventDefault()
+ const task=goal.value.trim(),t=suggested[+destination.value]
+ if(!task||!t)return
+ lock(true);fix.innerHTML=''
+ log.innerHTML='<h3>02 · Observe the Agent</h3><div class="sourcePair"><div><small>Original</small><div id="routeA"></div></div><div><small>AX preview</small><div id="routeB">Waiting for your change</div></div></div>'
+ let before
+ try{before=await run(graph,task,t.href,find('#routeA'))}
+ catch(err){find('#routeA').textContent=err.message;return}finally{lock(false)}
+ const direct=links.find(x=>x.href===t.href)
+ const good=before.outcome==='reached'
+ const diagnosis=good?(before.clicks===1?'The Agent already found the page in one click. Keep the current route unless a different task reveals friction.':'The Agent reached the page in '+before.clicks+' clicks. Test a shortcut.'):before.outcome==='outside'?'This route left the scanned pages. AX cannot tell if the original path worked.':direct?'The Agent missed a direct link. Test a clearer label.':'No direct link to the selected page appeared in the starting HTML. Test a shortcut.'
+ fix.innerHTML='<h3>03 · Diagnose friction</h3><p>'+diagnosis+'</p><section class="focusAX"><h3>04 · Optimise the route</h3><p>'+ (direct?'Rename “'+esc(direct.label||direct.href)+'” in the preview. The destination stays the same.':'Add a link to the start of the preview menu. Keep all existing links.')+'</p><label>Proposed link text<input maxlength="120" id="changeLink"></label><pre style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><button class="primary" id="retryRoute">Apply to preview &amp; retest →</button><small>One fresh run with the same goal and click limit. Your site stays unchanged.</small></section><section id="verdict"></section>'
+ const field=find('#changeLink'),button=find('#retryRoute'),verdict=find('#verdict')
+ field.value=t.label===direct?.label?'':t.label
+ field.placeholder='Enter a more descriptive label'
+ function edit(){
+ button.disabled=!field.value.trim()||links.some(l=>l.href===t.href&&l.label===field.value.trim())
+ find('.fixPanel pre').textContent='<a href="'+esc(t.href)+'">'+esc(field.value.trim())+'</a>'
+ verdict.innerHTML=''
+ find('#routeB').textContent='Waiting for your change'
+ }
+ field.oninput=edit;edit()
+ button.onclick=async()=>{
+ const replacement={href:t.href,label:field.value.trim()}
+ const updated=[{...graph[0],links:direct?links.map(l=>l===direct?replacement:l):[replacement,...links]},...graph.slice(1)]
+ field.disabled=button.disabled=true;lock(true);verdict.innerHTML=''
+ log.scrollIntoView({block:'start'})
+ try{
+ const after=await run(updated,task,t.href,find('#routeB'))
+ const passed=after.outcome==='reached'
+ const result=before.model!==after.model||[before,after].some(r=>r.outcome==='outside')?'Inconclusive comparison':!passed?good?'Regression · keep the original':'Neither run reached the target':!good?'Only the preview reached the target':after.clicks<before.clicks?'Shorter route in the preview':after.clicks>before.clicks?'Longer route · keep the original':'Same result · no improvement shown'
+ verdict.innerHTML='<h3>05 · '+result+'</h3><p>One trial per version. Success means choosing a route to the expected URL. Repeat with other task wording before making a live change.</p><button class="secondary">Download task report</button>'
+ verdict.querySelector('button').onclick=()=>{
  const a=document.createElement('a')
- a.href=URL.createObjectURL(new Blob([JSON.stringify({test:'Static first click',start,task,target,links,added,snippet,results},null,2)],{type:'application/json'}))
- a.download='AX-navigation.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+ a.href=URL.createObjectURL(new Blob([JSON.stringify({task,start,target:t.href,graph,before,change:{original:direct,replacement},after,result},null,2)],{type:'application/json'}))
+ a.download='AX-task-report.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
  }
- }catch(err){summary.textContent=err.message;boxes.forEach(b=>{if(/Waiting|choosing/.test(b.querySelector('p').textContent))b.querySelector('p').textContent='No result'})}
- finally{controls.forEach(x=>x.disabled=false)}
+ }catch(err){find('#routeB').textContent=err.message}
+ finally{field.disabled=button.disabled=false;lock(false)}
+ }
  }
 }
