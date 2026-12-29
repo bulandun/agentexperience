@@ -42,3 +42,26 @@
 @keyframes axPulse{to{opacity:.3}}
 @media(prefers-reduced-motion:reduce){.axAgent *,.axAgent *:after,.axAgent *:before{animation:none!important}}
 @media(max-width:650px){#trialAX{grid-template-columns:1fr}.axMap{min-height:42px;grid-auto-rows:4px}.axWatch .benchGrid>div{padding:12px}.axEvidence{max-height:68px}}
+
+.axMonitor{margin:16px 0;scroll-margin:30px}
+.axHeader,.axFace,.axQuestion{display:flex;align-items:center;gap:12px}
+.axHeader{justify-content:space-between;margin-bottom:12px;flex-wrap:wrap}
+.axTime{font-variant-numeric:tabular-nums}
+.axWorker{--tone:#bca4ff;background:linear-gradient(145deg,#241c39,#11111b)!important}
+.axWorker+.axWorker{--tone:#5ce4cf;background:linear-gradient(145deg,#123538,#10131d)!important}
+.axFace{color:var(--tone);font-size:18px}
+.axSignal{position:relative;height:5px;overflow:hidden;border-radius:10px;background:#414151;margin:15px 0}
+.axWorking .axSignal:after,.axBuilding .axSignal:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,var(--tone,#bbabff),transparent);animation:axSweep 1.35s linear infinite}
+.axWorking svg g{animation:axLook 1.4s ease-in-out infinite alternate}
+.axWorking svg{animation:axFloat 1s ease-in-out infinite alternate}
+.axBuilding{padding:12px 16px;background:#14131e;border-radius:12px;margin-bottom:12px}
+.axBuilding .axSignal{margin:10px 0 0}
+.axAction{color:var(--tone);margin-bottom:10px;font-weight:600}
+.axQuestion{border-top:1px solid #ffffff15;align-items:baseline;padding:7px 0;font-size:14px}
+.axQuestion span{color:var(--tone)}
+#bench .axQuestion summary{margin:0;color:#eeedf3}
+.axWorking .axQuestion span{animation:axPulse .7s ease-in-out infinite alternate}
+.axWorking .axQuestion:nth-child(odd) span{animation-delay:.4s}
+@keyframes axLook{from{transform:translateX(-3px)}to{transform:translateX(3px)}}
+@keyframes axFloat{to{transform:translateY(-4px)}}
+@media(prefers-reduced-motion:reduce){.axMonitor *,.axMonitor *:after{animation:none!important}}

@@ -106,25 +106,95 @@ async function geminiPanel(panel,pages,local){
  let config
  try{const res=await fetch('/api/agents',{cache:'no-store'});if(!res.ok){local.open=true;return}config=await res.json()}catch{local.open=true;return}
  const box=document.createElement('div');panel.prepend(box);box.style='border-bottom:1px solid #514760;padding-bottom:20px;margin-bottom:20px'
- box.innerHTML='<div class="row"><h2>Gemini analysis</h2><button class="primary">Run Gemini</button></div><p>Discover facts, build an agent index and compare both versions. Sends public excerpts to Google in three API calls. Usage charges may apply.</p><small></small><section></section>'
+ box.innerHTML='<div class="row"><h2>Gemini analysis</h2><button class="primary">Run agents</button></div><p>Watch Gemini build the index and compare five questions side by side. Sends public excerpts to Google in three API calls. Usage charges may apply.</p><small></small><section></section>'
  const btn=box.querySelector('button'),status=box.querySelector('small'),out=box.querySelector('section')
  status.textContent=config.enabled?config.model+' · Ready to test':'GEMINI_API_KEY missing. Check Vercel and redeploy.'
  btn.disabled=!config.enabled
  const cacheKey='ax:index:last'
  const data=pages.map(p=>{let snap=axSnapshot(p,'raw'),size=0;return {url:p.url,items:snap.items.slice(0,65).filter(x=>(size+=JSON.stringify(x).length)<8000)}})
  const fingerprint=JSON.stringify(data.slice().sort((a,b)=>a.url.localeCompare(b.url)))
+ const monitor=document.createElement('div')
+ monitor.className='axMonitor'
+ out.before(monitor)
+ let version=0,clock
+ const scanCount=data.reduce((n,p)=>n+p.items.length,0)
+ const robot='<svg width="46" height="46" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M24 7v7M5 24v8m38-8v8"/><circle cx="24" cy="6" r="2"/><rect x="9" y="14" width="30" height="26" rx="9"/><g fill="currentColor" stroke="none"><rect x="16" y="23" width="5" height="9" rx="2.5"/><rect x="27" y="23" width="5" height="9" rx="2.5"/></g></svg>'
+ function display(s,mode){
+ const card=(side,title,count)=>{
+ const r=s[side],running=!r&&s.comparing
+ const label=r?r.answers.filter(Boolean).length+' of 5 candidate answers':running?'Answering five questions…':s.building?'Waiting for the index':'Ready'
+ const rows=(s.tasks||[]).map((q,i)=>{
+ const a=r?.answers[i]
+ return '<div class="axQuestion"><span>'+(r?a?'✓':'–':'·')+'</span>'+(a?'<details><summary>'+esc(q)+'</summary><p>'+esc(a.answer)+'</p><small>'+esc(a.evidence.source)+'</small></details>':esc(q))+'</div>'
+ }).join('')
+ return '<div class="axWorker '+(running?'axWorking':'')+'"><div class="axFace">'+robot+'<div><strong>'+title+'</strong><small>'+(count==null?'Index pending':count+(side==='before'?' excerpts':' records'))+'</small></div></div><div class="axSignal"></div><div class="axAction">'+label+'</div>'+rows+(r?'<div class="axNumbers">'+(r.ms/1000).toFixed(2)+' s · '+(r.tokens?.toLocaleString()??'Unknown')+' tokens</div>':'')+'</div>'
+ }
+ monitor.innerHTML='<div class="axHeader"><strong>'+mode+'</strong><span class="axTime"></span></div>'+
+ (s.building?'<div class="axBuilding">Building the AX index from '+s.count+' excerpts…<div class="axSignal"></div></div>':'')+
+ '<div class="benchGrid">'+card('before','Original agent',s.count)+card('after','AX agent',s.size)+'</div>'
+ }
+ function completed(report){
+ clearInterval(clock)
+ const size=report.originalIndex?(report.initialSize??null):report.records.length
+ const original={count:report.sourceCount,size,tasks:report.tasks,comparing:true,before:report.before,after:report.originalIndex||report.after}
+ display(original,'Initial comparison')
+ const replay=document.createElement('button')
+ replay.className='secondary';replay.textContent='▶ Replay agents'
+ monitor.querySelector('.axHeader').append(replay)
+ replay.onclick=()=>{
+ const id=++version
+ const state={count:original.count,tasks:original.tasks,building:true}
+ const draw=()=>display(state,'Replay · recorded timings')
+ draw()
+ const later=(delay,fn)=>setTimeout(()=>{if(id===version&&monitor.isConnected)fn()},delay)
+ const prep=report.preparationMs||0
+ later(prep,()=>{Object.assign(state,{building:false,comparing:true,size});draw()})
+ for(const side of ['before','after'])later(prep+original[side].ms,()=>{state[side]=original[side];draw()})
+ later(prep+Math.max(original.before.ms,original.after.ms)+500,()=>completed(report))
+ }
+ }
+ async function streamAnalysis(res){
+ if(!res.headers.get('content-type')?.includes('ndjson'))return res.json()
+ const reader=res.body.pipeThrough(new TextDecoderStream()).getReader()
+ let pending='',state={}
+ while(true){
+ const {done,value}=await reader.read()
+ if(done)throw Error('Analysis interrupted. Run the agents again.')
+ const lines=(pending+value).split('\n');pending=lines.pop()
+ for(const line of lines){
+ if(!line.trim())continue
+ const event=JSON.parse(line)
+ if(event.error)throw Error(event.error)
+ if(event.step==='complete')return event
+ if(event.step==='building')state={...event,building:true}
+ if(event.step==='comparing')Object.assign(state,{building:false,comparing:true,size:event.size})
+ if(event.step==='answered')state[event.side]=event.result
+ display(state,'Live · '+esc(config.model))
+ }
+ }
+ }
+ display({count:scanCount},'Agent activity')
  const run=async cached=>{
  if(out.children.length&&!confirm('Replace this index and run Gemini again?'))return
  const install=panel.parentElement.querySelector('#install');install.hidden=true
- btn.disabled=true;btn.textContent='Running…';out.innerHTML='';status.textContent='Discovering facts and checking both versions…'
+ version++
+ btn.disabled=true;btn.textContent='Running…';out.innerHTML='';status.textContent='Preparing the comparison…'
+ if(!cached){
+ display({count:scanCount},'Connecting to Gemini…')
+ monitor.scrollIntoView({block:'nearest'})
+ const start=performance.now()
+ clock=setInterval(()=>{const el=monitor.querySelector('.axTime');if(el)el.textContent=((performance.now()-start)/1000).toFixed(1)+' s'},150)
+ status.textContent='The agents use separate copies of the evidence.'
+ }
  try{
- let report=cached; if(!report){const res=await fetch('/api/agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pages:data})})
+ let report=cached; if(!report){const res=await fetch('/api/agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'analysis',live:true,pages:data})})
  if(!res.headers.get('content-type')?.includes('json'))throw Error('Analysis interrupted (HTTP '+res.status+').')
- report=await res.json();if(!res.ok)throw Error(report.error);try{sessionStorage.setItem(cacheKey,JSON.stringify({fingerprint,report}))}catch{}}
+ report=await streamAnalysis(res);if(!res.ok||report.error)throw Error(report.error);report.initialSize=report.records.length;try{sessionStorage.setItem(cacheKey,JSON.stringify({fingerprint,report}))}catch{}}
  if(!panel.isConnected)return
  status.textContent=(cached?'Restored from this tab · ':'')+report.sourceCount+' excerpts scanned · Original site unchanged'
+ completed(report)
  reviewIndex(report,pages,box,out,install,btn,cacheKey,fingerprint)
- }catch(e){status.textContent=e.message}finally{btn.disabled=false;btn.textContent='Start over'}
+ }catch(e){monitor.innerHTML='';status.textContent=e.message}finally{clearInterval(clock);btn.disabled=false;btn.textContent='Run agents again'}
  }
  btn.onclick=()=>run(null)
  try{const prior=JSON.parse(sessionStorage.getItem(cacheKey));if(prior?.fingerprint===fingerprint&&panel.isConnected)run(prior.report)}catch{}

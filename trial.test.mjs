@@ -40,3 +40,14 @@ assert.equal(events.at(-1).step,'complete')
 assert.equal(events.at(-1).before.passed,true)
 global.fetch=realFetch
 console.log('Both event streams passed')
+global.fetch=async(_,opts)=>{
+ const input=JSON.parse(JSON.parse(opts.body).contents[0].parts[0].text)
+ const value=Array.isArray(input)?{selections:[{topic:'pricing',id:input[0].id}]}:{answers:Array(5).fill(null)}
+ return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(value)}]}}]})
+}
+const initial=await POST(new Request(source,{method:'POST',headers:{origin:'https://example.org','content-type':'application/json'},body:JSON.stringify({pages:[{url:source,items:[{type:'P',s:'Basic plans cost £10 per month.'}]}],mode:'analysis',live:true})}))
+const stream=(await initial.text()).trim().split('\n').map(s=>JSON.parse(s))
+assert.deepEqual(stream.map(e=>e.step),['building','comparing','answered','answered','complete'])
+assert.deepEqual(stream.slice(2,4).map(e=>e.side).sort(),['after','before'])
+global.fetch=realFetch
+console.log('First-run comparison stream passed')

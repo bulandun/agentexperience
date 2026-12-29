@@ -20,24 +20,24 @@ export async function POST(req){
  return {ms:run.ms,tokens:run.tokens,inputTokens:run.inputTokens,answers:verify(run.value.answers,data)}
  }
  const body=await req.json()
- if(body.mode==='trial'){
-  if(body.live===true){
+ if(body.live===true&&(body.mode==='trial'||body.mode==='analysis')){
    const encoder=new TextEncoder()
    let closed=false
    const stream=new ReadableStream({
     async start(controller){
      const send=event=>{if(!closed)controller.enqueue(encoder.encode(JSON.stringify(event)+'\n'))}
      try{
-      const result=await trial(body,ask,send)
+      const result=body.mode==='analysis'?await analyse(body.pages,send):await trial(body,ask,send)
       send({step:'complete',model,...result})
      }catch(e){
-      send({error:e.message?.startsWith('Gemini returned')?e.message:'Gemini could not finish the pair. Please retry.'})
+      send({error:e.message?.startsWith('Gemini returned')?e.message:'Gemini could not finish this run. Please retry.'})
      }finally{if(!closed)controller.close();closed=true}
     },
     cancel(){closed=true}
    })
    return new Response(stream,{headers:{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no'}})
   }
+ if(body.mode==='trial'){
   const result=await trial(body,ask)
   return json({model,...result},result.error?400:200)
  }
@@ -46,16 +46,27 @@ export async function POST(req){
   if(!Array.isArray(revised)||!revised.length||revised.length>60||JSON.stringify(revised).length>55000||new Set(revised.map(r=>r?.id)).size!==revised.length||revised.some(r=>!r||typeof r.id!=='string'||!r.id||typeof r.source!=='string'||typeof r.text!=='string'||!r.text.trim()||r.text.length>1000||typeof r.topic!=='string'))return json({error:'Supply between 1 and 60 valid records, up to 55,000 characters.'},400)
   return json({model,tasks,after:await validate(revised)})
  }
- if(!Array.isArray(pages)||!pages.length||pages.length>6||JSON.stringify(pages).length>60000)return json({error:'Invalid scan input.'},400)
+ const result=await analyse(pages,()=>{})
+ return json(result,result.status||200)
+ async function analyse(pages,send){
+ if(!Array.isArray(pages)||!pages.length||pages.length>6||JSON.stringify(pages).length>60000)return {error:'Invalid scan input.',status:400}
  let evidence=pages.flatMap((p,n)=>p.items.slice(0,65).map((x,i)=>({id:n+'-'+i,source:p.url,type:x.type,text:String(x.s).slice(0,320)})))
  const candidates=unique(evidence)
- if(!candidates.length)return json({error:'No readable evidence found on the scanned pages.'},422)
+ if(!candidates.length)return {error:'No readable evidence found on the scanned pages.',status:422}
  const start=Date.now()
+ send({step:'building',count:evidence.length,candidates:candidates.length,tasks})
  const discovery=await ask('Curate a concise factual directory of this organisation. Select exact input IDs, without writing new claims. Identify the best distinct source passages for identity, specific offerings, real pricing, registration instructions and concrete visitor actions. Include descriptions of what users can accomplish, not just buttons. Prefer official product text over policy boilerplate. Preserve conditions. Do not use currency alone as a price. Select up to four passages per topic. Return {"selections":[{"topic":"identity","id":"0-1"}]}. Allowed topics: identity, offerings, pricing, registration, actions, other.',candidates)
  if(!Array.isArray(discovery.value.selections))throw Error()
  const records=compact(candidates,discovery.value.selections)
- if(!records.length)return json({error:'No traceable records found. Try another page.'},422)
- const [before,after]=await Promise.all([validate(evidence),validate(records)])
- return json({model,tasks,before,after,records,sourceCount:evidence.length,preparationTokens:discovery.tokens,preparationMs:discovery.ms,totalMs:Date.now()-start})
+ if(!records.length)return {error:'No traceable records found. Try another page.',status:422}
+ send({step:'comparing',size:records.length,preparationMs:discovery.ms})
+ const runSide=async(side,rows)=>{
+  const result=await validate(rows)
+  send({step:'answered',side,result})
+  return result
+ }
+ const [before,after]=await Promise.all([runSide('before',evidence),runSide('after',records)])
+ return {model,tasks,before,after,records,sourceCount:evidence.length,preparationTokens:discovery.tokens,preparationMs:discovery.ms,totalMs:Date.now()-start}
+ }
  }catch(e){return json({error:e.message.startsWith('Gemini returned')?e.message:'Gemini could not complete a grounded comparison. Please retry.'},502)}
 }
