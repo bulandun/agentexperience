@@ -175,3 +175,29 @@
 #editGuide label{display:block;overflow-wrap:anywhere;font-size:13px;color:#c5b9de;margin:16px 0}
 #editGuide textarea{font-size:15px;margin-top:6px;color:white}
 @media(max-width:700px){.flowNav{gap:5px}.flowNav button{font-size:clamp(10px,2.85vw,14px);display:block;padding:8px 0}.flowNav button span{display:block}.barAX{bottom:3px;font-size:13px;gap:7px}.barAX button.primary{width:100%}.recAX{padding:14px}.recAX .row{gap:9px}.recAX button{font-size:13px}.pillars{flex-wrap:wrap}.agentTop{gap:8px}.agentTop span{font-size:12px}}
+
+#streamAX{font-size:14px;color:#99e5d5;margin:12px 0;letter-spacing:.01em}
+.eventList{overflow:auto;max-height:255px;margin-top:16px}
+.eventList>div{display:grid;grid-template-columns:75px 1fr;gap:12px;padding:12px 0;border-top:1px solid #ffffff1c;font-size:14px;overflow-wrap:anywhere}
+.eventList time{color:#bfaff9;font-variant-numeric:tabular-nums}
+.guided .eventList p{margin:3px 0;color:#c3c1d0}
+.liveItem{display:grid;grid-template-columns:1fr auto;gap:5px 18px;padding:10px 0;border-top:1px solid #ffffff16;font-size:14px}
+.liveItem b{font-weight:500}
+.liveItem span{color:#aaa5bb}
+.liveItem.returned span{color:#91e9d5}
+.guided .liveItem p{margin:0;grid-column:1/-1}
+.processAX{display:flex;gap:10px;margin:18px 0;flex-wrap:wrap}
+.processAX>div{flex:1 1 130px;border-radius:12px;padding:14px 18px;background:#1b1927;border:1px solid #393347}
+.processAX>div:last-child{background:#132a28;border-color:#264e48}
+.processAX strong{display:block;color:#c6afff;font-size:26px;font-weight:550}
+.processAX>div:last-child strong{color:#84e5cc}
+.processAX span{color:#cac8d2;font-size:14px}
+.workAX{margin:22px 0 26px}
+.workAX h4{font-size:16px;font-weight:600;margin:18px 0 10px}
+.workAX>p{color:#c3c0cf}
+.workAX .sourcePair{display:grid;grid-template-columns:1fr 1fr;padding:0;gap:10px;margin:10px 0;border:0}
+.sourcePair>div{border-radius:12px;padding:16px;background:#191a23;overflow-wrap:anywhere;min-width:0}
+.sourcePair>div+div{background:#142626}
+.sourcePair>div+div small:first-child{color:#87e5ce}
+.sourcePair p{font-size:15px;margin:8px 0}
+@media(max-width:630px){.workAX .sourcePair{grid-template-columns:1fr}.eventList>div{grid-template-columns:55px 1fr;gap:8px}.processAX>div{padding:10px}.liveItem{gap:5px}}

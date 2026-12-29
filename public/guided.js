@@ -35,7 +35,7 @@ function guidedWebsite(pages,demo){
  connect()
  }
  function sources(rows,title){
- return '<details class="inputAX"><summary>'+title+' · '+rows.length+'</summary><div>'+rows.map(r=>'<article><small>'+esc(r.type)+' · '+esc(r.source)+'</small><p>'+esc(r.text)+'</p></article>').join('')+'</div></details>'
+ return '<details class="inputAX"><summary>'+title+' · '+rows.length+'</summary><div>'+rows.map(r=>'<article><small>'+esc(r.topic?provenance(r)+' · '+r.topic:r.type)+' · '+esc(r.source)+'</small><p>'+esc(r.text)+'</p></article>').join('')+'</div></details>'
  }
  const answer=a=>a?'<p>'+esc(a.answer)+'</p><blockquote>'+esc(a.evidence.text)+'</blockquote><small>'+esc(a.evidence.source)+'</small>':'<p>No answer with a usable citation.</p>'
  function evidence(after){
@@ -48,30 +48,74 @@ function guidedWebsite(pages,demo){
  const fmt=n=>Number.isFinite(n)?n.toLocaleString('en-GB'):'Unavailable'
  const seconds=n=>(n/1000).toFixed(2)+' s'
  const tip='<p class="fineAX">A citation means the Agent pointed to a supplied passage. Open each question to check the answer against its source.</p>'
+ let events=[],began=0
+ function log(label,detail='',id=''){
+ const event={ms:Date.now()-began,label,detail,id}
+ events.push(event)
+ const list=q('.eventList')
+ if(list)list.insertAdjacentHTML('afterbegin',eventRow(event))
+ }
+ function eventRow(event){
+ return '<div><time>'+seconds(event.ms)+'</time><div><b>'+esc(event.label)+'</b><p>'+esc(event.detail)+'</p></div></div>'
+ }
+ function trail(list=events){
+ return '<details class="inputAX"><summary>Activity log · '+list.length+' events</summary><div class="eventList">'+list.map(eventRow).join('')+'</div></details>'
+ }
+ function provenance(r){
+ if(r.type==='Owner statement'||(r.original!==undefined&&r.original!==r.text))return 'Owner statement'
+ return base?.origins?.[r.id]||'Website excerpt'
+ }
+ function processMap(){
+ const selected=base.suggested.filter(r=>base.origins[r.id]==='Agent selection').length
+ return '<div class="processAX">'+[[base.sourceCount,'page excerpts'],[base.uniqueCount,'distinct passages'],[base.suggested.length,'proposed records'],...(records.length?[[records.length,'in the preview']]:[])].map(([n,t])=>'<div><strong>'+n+'</strong><span>'+t+'</span></div>').join('')+'</div><p class="fineAX">AX removed '+(base.sourceCount-base.uniqueCount)+' repeated excerpts before selection. The Agent picked '+selected+' passages. AX added '+(base.suggested.length-selected)+' more using content rules or citations from the original test.</p>'
+ }
+ function transformation(){
+ const rows=[...records].sort((a,b)=>Number(b.type==='Owner statement')-Number(a.type==='Owner statement')||b.text.length-a.text.length).map(r=>{
+ const prior=original.find(x=>x.id===r.id)
+ const topic=topics[groups.findIndex(g=>g.includes(r.topic))]||r.topic
+ return '<article class="sourcePair"><div><small>Original · '+esc(prior?.type||'New fact')+'</small><p>'+esc(prior?.text||'No original passage')+'</p><small>'+esc(prior?.source||'Supplied by the owner')+'</small></div><div><small>'+esc(provenance(r))+' → '+esc(topic)+'</small><p>'+esc(r.text)+'</p><small>'+esc(r.id)+' · '+esc(r.topic)+' · '+(prior?.text===r.text?'Wording preserved':'Owner text')+'</small></div></article>'
+ })
+ const used=new Set(records.map(r=>r.id))
+ const excluded=original.filter(r=>!used.has(r.id))
+ return '<section class="workAX"><h3>How AX built the preview</h3>'+processMap()+'<p>AX grouped approved text by topic and attached an ID and source to each record. The test Agent receives this smaller file instead of all the original excerpts. The pages themselves stay unchanged.</p><h4>Page text → Agent record</h4>'+rows[0]+(rows.length>1?'<details class="inputAX"><summary>Compare the other '+(rows.length-1)+' records</summary><div>'+rows.slice(1).join('')+'</div></details>':'')+sources(excluded,'Excerpts left out of the index')+'</section>'
+ }
  function activity(title,description,rows,tasks,start){
- draw('<section class="focusAX axWorking"><div class="agentTop">'+robot+'<strong>Agent working</strong><span class="elapsedAX"></span></div><h2 role="status">'+title+'</h2><p>'+description+'</p><div class="axSignal"></div>'+tasks.map(t=>'<div class="checkingAX">'+esc(t)+'</div>').join('')+'<small>Elapsed time · Waiting for the Agent to return this batch</small></section>'+sources(rows,'Inspect the supplied records'))
- const tick=()=>{if(q('.elapsedAX'))q('.elapsedAX').textContent=seconds(Date.now()-start)}
- tick()
+ draw('<section class="focusAX axWorking"><div class="agentTop">'+robot+'<strong>Agent working</strong><span class="elapsedAX">'+seconds(Date.now()-start)+'</span></div><h2>'+title+'</h2><p>'+description+'</p><div class="axSignal"></div><div id="streamAX" role="status">Waiting for the first result…</div><div id="liveQuestions">'+tasks.map((t,i)=>'<div class="liveItem" data-result="'+i+'"><b>'+esc(t)+'</b><span>Waiting</span></div>').join('')+'</div><div class="eventList">'+events.slice().reverse().map(eventRow).join('')+'</div></section>'+sources(rows,'Inspect the supplied records'))
+ }
+ function liveItem(e){
+ if(e.step==='question'){
+ log('Question '+(e.i+1)+' prepared',e.question)
+ q('#streamAX').textContent=(e.i+1)+' of 5 questions prepared'
+ }
+ if(e.step==='selection'){
+ const r=original.find(x=>x.id===e.id)
+ if(!r)return
+ log('Candidate · '+e.topic+' · '+r.id,r.text,e.id)
+ q('#streamAX').textContent='Selecting passages · '+events.filter(x=>x.id).length+' candidates returned'
+ }
+ if(e.step==='answer'){
+ const row=q('[data-result="'+e.i+'"]')
+ if(!row)return
+ const a=e.answer
+ row.classList.add('returned')
+ row.querySelector('span').textContent=a?'Cited':'No citation'
+ row.insertAdjacentHTML('beforeend','<p>'+esc(a?.answer||'No answer with a usable citation.')+'</p>')
+ log('Question '+(e.i+1)+' · '+(a?'source '+a.evidence.id:'no usable citation'),a?.evidence.text||'',a?.evidence.id)
+ q('#streamAX').textContent=main.querySelectorAll('.returned').length+' of 5 responses received · provisional'
+ }
  }
  async function run(isAfter){
  if(running)return
  running=true
  const start=Date.now()
+ began=start;events=[]
+ events.push({ms:0,label:isAfter?'Preview test requested':'Website scan completed',detail:isAfter?records.length+' approved records · original answers withheld':pages.length+' pages · '+original.length+' excerpts'})
  const tick=setInterval(()=>{if(q('.elapsedAX'))q('.elapsedAX').textContent=seconds(Date.now()-start)},200)
  try{
- const body=isAfter?{revised:records,tasks:base.tasks}:{mode:'baseline',live:true,pages:pagesData}
+ const body=isAfter?{mode:'retest',live:true,revised:records,tasks:base.tasks}:{mode:'baseline',live:true,pages:pagesData}
  activity(isAfter?'Retesting the preview':'Connecting to the Agent',isAfter?'Same five questions. Only the approved index is supplied. Previous answers are withheld.':'Preparing '+original.length+' excerpts from '+pages.length+' pages.',isAfter?records:original,isAfter?base.tasks:[],start)
  const res=await fetch('/api/agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
  if(!res.ok)throw Error((await res.json()).error)
- if(isAfter){
- const result=await res.json()
- if(result.model!==base.model||JSON.stringify(base.tasks)!==JSON.stringify(result.tasks)||!result.after)throw Error('The Agent configuration changed. Start a fresh analysis.')
- const {suggested,selections,...initial}=base
- report={...initial,after:result.after,records,initialSize:records.length,completedAt:new Date().toISOString(),decisions:choices.map((c,i)=>({topic:topics[i],decision:c.decision,edits:c.rows.filter(r=>r.text!==r.original&&r.text.trim()).map(r=>({from:r.original,to:r.text}))})),priorTests:history.slice()}
- history.push({at:report.completedAt,records,after:report.after})
- if(!main.isConnected)return
- running=false;go(3);return
- }
  const reader=res.body.pipeThrough(new TextDecoderStream()).getReader()
  let buf=''
  while(true){
@@ -82,27 +126,40 @@ function guidedWebsite(pages,demo){
  if(!line.trim())continue
  const e=JSON.parse(line)
  if(e.error)throw Error(e.error)
+ liveItem(e)
  if(e.step==='planning'){
  const seen=new Set()
  const unique=original.filter(r=>{const k=r.text.toLowerCase().replace(/\s+/g,' ').trim();if(!k||seen.has(k))return false;seen.add(k);return true})
+ log('Duplicate check complete',unique.length+' distinct passages sent for review')
  activity('Preparing five questions','The Agent is reading '+unique.length+' distinct passages and selecting material for review.',unique,[],start)
  }
- if(e.step==='original')activity('Testing the original website','Questions prepared. The Agent is looking for supporting passages in the original page text.',original,e.tasks,start)
+ if(e.step==='original'){log('Testing five questions',original.length+' original excerpts supplied');activity('Testing the original website','Questions prepared. The Agent is looking for supporting passages in the original page text.',original,e.tasks,start)}
  if(e.step==='complete'){
  if(!main.isConnected)return
- base=e
+ if(isAfter){
+ const result=e
+ log('Retest complete',count(e.after)+' answers with citations')
+ if(result.model!==base.model||JSON.stringify(base.tasks)!==JSON.stringify(result.tasks)||!result.after)throw Error('The Agent configuration changed. Start a fresh analysis.')
+ const {suggested,selections,...initial}=base
+ report={...initial,originalExcerpts:original,proposedRecords:suggested,retestActivity:events.slice(),after:result.after,records,initialSize:records.length,completedAt:new Date().toISOString(),decisions:choices.map((c,i)=>({topic:topics[i],decision:c.decision,edits:c.rows.filter(r=>r.text!==r.original&&r.text.trim()).map(r=>({from:r.original,to:r.text}))})),priorTests:history.slice()}
+ history.push({at:report.completedAt,records,after:report.after})
+ if(!main.isConnected)return
+ running=false;go(3);return
+ }
+ log('Original test complete',count(e.before)+' answers with citations')
+ base={...e,analysisActivity:events.slice()}
  choices=groups.map((tags,i)=>({decision:'pending',rows:e.suggested.filter(r=>tags.includes(r.topic)).map(r=>({...r,original:r.text}))}))
  running=false;go(0);return
  }
  }
  }
  }catch(e){
- running=false;draw('<section class="focusAX"><h2>Test paused</h2><p role="alert">'+esc(e.message)+'</p><button id="retryAX" class="primary">Try again</button></section>');q('#retryAX').onclick=()=>run(isAfter)
+ running=false;draw('<section class="focusAX"><h2>Test paused</h2><p role="alert">'+esc(e.message)+'</p><button id="retryAX" class="primary">Try again</button></section>'+trail());q('#retryAX').onclick=()=>run(isAfter)
  }finally{clearInterval(tick);running=false}
  }
  function analyse(){
  const missed=topics.filter((_,i)=>!base.before.answers[i])
- draw('<section class="focusAX"><div class="agentTop">'+robot+'<strong>Agent analysis complete</strong><span>'+seconds(base.before.ms+base.preparationMs)+'</span></div><h2>'+count(base.before)+' of 5 answers included a citation</h2><p>'+(missed.length?'Missing evidence for '+esc(missed.join(', '))+'.':'All five questions have a cited passage to review.')+' The Agent used '+base.sourceCount+' excerpts from the original site.</p><button class="primary" id="nextGuide">Review recommendations →</button></section><h3>What the Agent found</h3>'+evidence()+tip+sources(original,'Original excerpts'))
+ draw('<section class="focusAX"><div class="agentTop">'+robot+'<strong>Agent analysis complete</strong><span>'+seconds(base.before.ms+base.preparationMs)+'</span></div><h2>'+count(base.before)+' of 5 answers included a citation</h2><p>'+(missed.length?'Missing evidence for '+esc(missed.join(', '))+'.':'All five questions have a cited passage to review.')+' The Agent received '+base.sourceCount+' excerpts. AX proposes a smaller, topic-based file for the next test.</p><button class="primary" id="nextGuide">Review recommendations →</button></section><h3>What the Agent found</h3>'+evidence()+tip+processMap()+trail(base.analysisActivity)+sources(original,'Original excerpts'))
  q('#nextGuide').onclick=()=>go(1)
  }
  function invalidate(){
@@ -114,7 +171,7 @@ function guidedWebsite(pages,demo){
  const approved=()=>choices.filter(c=>c.decision==='accepted')
  function recommend(){
  const order=topics.map((_,i)=>i).sort((a,b)=>Number(!!base.before.answers[a])-Number(!!base.before.answers[b]))
- draw('<h2>Choose what to improve</h2><p class="fineAX">Each accepted change adds information to the Agent index. Edit the source text or add a confirmed fact. Rejected and undecided items stay out.</p><div id="recommendList">'+order.map(i=>{
+ draw('<h2>Choose what to improve</h2>'+processMap()+'<p class="fineAX">Each accepted change adds information to the Agent index. Edit the source text or add a confirmed fact. Rejected and undecided items stay out.</p><div id="recommendList">'+order.map(i=>{
  const c=choices[i],missing=!base.before.answers[i],rows=c.rows.filter(r=>r.text.trim()),edited=c.rows.some(r=>r.text!==r.original)
  return '<article class="recAX" data-state="'+c.decision+'"><small>'+benefits[i]+' · '+(missing?'High priority · Owner review needed':'Normal priority · Low effort')+'</small><h3>'+titles[i]+'</h3><p>'+esc(base.tasks[i])+'</p><p>'+(missing?'The Agent found no usable citation. '+advice[i]:'Keep the evidence behind this answer easy to retrieve.')+'</p>'+ (rows.length?sources(rows,(edited?'Edited':'Suggested')+' passages'):'<p class="gap">Add a verified fact to include this topic.</p>')+'<div class="row"><button class="secondary" data-choose="'+i+'" aria-pressed="'+(c.decision==='accepted')+'" '+(!rows.length?'disabled':'')+'>'+(c.decision==='accepted'?'✓ Accepted':'Accept')+'</button><button class="secondary" data-edit-guide="'+i+'">'+(rows.length?'Edit':'Add fact')+'</button><button class="mutelink" data-reject="'+i+'">'+(c.decision==='rejected'?'Rejected':'Reject')+'</button></div></article>'
  }).join('')+'</div><div class="barAX"><strong>'+approved().length+' of 5 accepted</strong><button class="mutelink" id="approveAll">Accept remaining passages</button><button class="primary" id="buildGuide" '+(!approved().length?'disabled':'')+'>Implement selected →</button></div>')
@@ -145,7 +202,7 @@ function guidedWebsite(pages,demo){
  }
  function implement(){
  const edits=records.filter(r=>r.type==='Owner statement').length
- draw('<section class="focusAX"><div class="agentTop">'+robot+'<strong>Preview ready</strong></div><h2>'+records.length+' records in your Agent index</h2><p>AX applied '+approved().length+' recommendations to a separate file. It contains '+(records.length-edits)+' copied passages and '+edits+' owner statements. Your website is unchanged.</p><div class="row"><button class="primary" id="verifyGuide">Validate with a fresh Agent →</button><button class="secondary" id="previewFile">Download preview</button></div><small>One Agent call sends the preview and the original questions to Google. Charges may apply.</small></section><h3>What changed</h3>'+choices.map((c,i)=>'<div class="diffAX"><span>'+topics[i]+'</span><strong>'+(c.decision==='accepted'?c.rows.filter(r=>r.text).length+' included':c.decision==='rejected'?'Rejected':'Skipped')+'</strong></div>').join('')+sources(records,'Inspect exactly what the Agent will read'))
+ draw('<section class="focusAX"><div class="agentTop">'+robot+'<strong>Preview ready</strong></div><h2>'+records.length+' records in your Agent index</h2><p>AX created a separate file so an Agent can retrieve information by topic without reading every page. It contains '+(records.length-edits)+' copied passages and '+edits+' owner statements. Your website is unchanged.</p><div class="row"><button class="primary" id="verifyGuide">Validate with a fresh Agent →</button><button class="secondary" id="previewFile">Download preview</button></div><small>One Agent call sends the preview and the original questions to Google. Charges may apply.</small></section>'+transformation()+'<h3>What you approved</h3>'+choices.map((c,i)=>'<div class="diffAX"><span>'+topics[i]+'</span><strong>'+(c.decision==='accepted'?c.rows.filter(r=>r.text).length+' included':c.decision==='rejected'?'Rejected':'Skipped')+'</strong></div>').join('')+sources(records,'Inspect exactly what the Agent will read'))
  q('#previewFile').onclick=()=>download({records},'agent-index.json')
  q('#verifyGuide').onclick=()=>run(true)
  }
@@ -153,9 +210,9 @@ function guidedWebsite(pages,demo){
  const a=report.before,b=report.after,lost=a.answers.filter((r,i)=>r&&!b.answers[i]).length,gained=b.answers.filter((r,i)=>r&&!a.answers[i]).length
  const delta=a.tokens>0&&Number.isFinite(b.tokens)?Math.round((1-b.tokens/a.tokens)*1000)/10:null
  const metric=(name,r)=>'<div>'+name+'<strong>'+count(r)+' / 5</strong>'+fmt(r.tokens)+' tokens · '+seconds(r.ms)+'</div>'
- draw('<section class="focusAX"><div class="agentTop">'+robot+'<strong>Agent comparison complete</strong></div><h2>'+(lost||gained?gained+' gained · '+lost+' lost':'Same questions answered')+'</h2><p>Both runs used the same model and questions. The second Agent only saw your preview.</p><div class="scoreAX">'+metric('Original',a)+metric('Preview',b)+'</div>'+
+ draw('<section class="focusAX"><div class="agentTop">'+robot+'<strong>Agent comparison complete</strong></div><h2>'+(lost||gained?gained+' gained · '+lost+' lost':'Same questions answered')+'</h2><p>Both runs used the same model and questions. AX replaced '+base.sourceCount+' page excerpts with '+records.length+' approved records for the second Agent. Your site is unchanged.</p><div class="scoreAX">'+metric('Original',a)+metric('Preview',b)+'</div>'+
  (delta!==null?'<p>'+(delta===0?'Similar token usage':Math.abs(delta)+'% '+(delta>0?'fewer':'more')+' tokens for the answering step')+'. Preparation used '+fmt(base.preparationTokens)+' additional tokens.</p>':'')+
- '<div class="row"><button class="primary" id="installGuide">Installation guide</button><button class="secondary" id="proofAX">Download comparison</button><button class="mutelink" id="refine">Refine choices</button></div><small>Nothing has been published. The download includes the model, approved changes and test evidence.</small></section><h3>Compare the answers</h3>'+evidence(b)+tip+sources(records,'Validated index'))
+ '<div class="row"><button class="primary" id="installGuide">Installation guide</button><button class="secondary" id="proofAX">Download comparison</button><button class="mutelink" id="refine">Refine choices</button></div><small>Nothing has been published. The download includes the model, approved changes and test evidence.</small></section><h3>Compare the answers</h3>'+evidence(b)+tip+transformation()+'<h4>Original test</h4>'+trail(base.analysisActivity)+'<h4>Preview test</h4>'+trail(report.retestActivity)+sources(records,'Validated index'))
  q('#proofAX').onclick=()=>download(report,'AX-comparison.json')
  q('#refine').onclick=()=>go(1)
  const release=document.createElement('div')
