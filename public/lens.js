@@ -1,8 +1,8 @@
 // Preview only. Construct an inert document with no live navigation, script execution or form submission.
 function mountLens(host,pages,assets){
- host.innerHTML='<div class="lensHeader"><div class="lensMode"><button aria-pressed="true">Page copy</button><button aria-pressed="false">Agent view · HTML</button></div><select aria-label="Inspect page">'+pages.map((p,i)=>'<option value="'+i+'">'+esc(new URL(p.url).pathname)+'</option>').join('')+'</select></div><div class="lensGrid"><div class="lensStage"><iframe sandbox="allow-same-origin" tabindex="-1" title="Isolated website snapshot" referrerpolicy="no-referrer"></iframe><div class="lensMap" hidden></div></div><aside><div class="lensTitle"><i></i><strong>Agent activity</strong></div><div class="lensFeed" aria-live="polite"></div></aside></div><div class="lensResult" hidden></div><div class="lensFoot"><span>Static page copy · Some assets may be missing</span><button class="mutelink" hidden>Follow live</button></div>'
+ host.innerHTML='<div class="lensHeader"><div class="lensMode"><button aria-pressed="true">Page copy</button><button aria-pressed="false">HTML</button><button aria-pressed="false" hidden>Browser</button></div><select aria-label="Inspect page">'+pages.map((p,i)=>'<option value="'+i+'">'+esc(new URL(p.url).pathname)+'</option>').join('')+'</select></div><div class="lensGrid"><div class="lensStage"><iframe sandbox="allow-same-origin" tabindex="-1" title="Isolated website snapshot" referrerpolicy="no-referrer"></iframe><div class="lensMap" hidden></div><div class="axScreen" hidden></div></div><aside><div class="lensTitle"><i></i><strong>Agent activity</strong></div><div class="lensFeed" aria-live="polite"></div></aside></div><div class="lensResult" hidden></div><div class="lensFoot"><span>Static page copy · Some assets may be missing</span><button class="mutelink" hidden>Follow live</button></div>'
  const q=s=>host.querySelector(s),frame=q('iframe'),map=q('.lensMap'),feed=q('.lensFeed'),picker=q('select'),follow=q('.lensFoot button')
- const buttons=host.querySelectorAll('.lensMode button')
+ const buttons=[...host.querySelectorAll('.lensMode button')].slice(0,2)
  const models=new Map(),changes=new Map()
  const clean=s=>String(s||'').replace(/\s+/g,' ').trim().slice(0,120)
  const texts=e=>clean(e?.textContent)||clean(e?.querySelector('img[alt]')?.alt)
@@ -192,5 +192,8 @@ function mountLens(host,pages,assets){
  return r
  })
  const visual=checkImages($('#visual'),pages[0],assets,log)
- return {route,begin,visual,action:result,finish(){follow.hidden=true;q('.lensTitle strong').textContent='Activity log';host.classList.add('finished')}}
+ const area=document.createElement('section')
+ area.className='browserReview';area.textContent='Comparing the rendered page with browser accessibility data…';host.append(area)
+ const browser=browserReview(host,pages[0].url,log)
+ return {route,begin,browser,visual,action:result,finish(){follow.hidden=true;q('.lensTitle strong').textContent='Activity log';host.classList.add('finished')}}
 }

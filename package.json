@@ -9,6 +9,8 @@
     "postinstall": "node setup.mjs"
   },
   "dependencies": {
-    "pdfjs-dist": "5.6.205"
+    "pdfjs-dist": "5.6.205",
+    "@sparticuz/chromium": "latest",
+    "puppeteer-core": "^24.33.0"
   }
 }

@@ -44,3 +44,17 @@
 .axProof div{padding:6px 0;border-top:1px solid #353443}
 .axProof strong{color:#87e5ce}
 .axProof small{display:block;margin:0}
+.lensMode{flex-wrap:wrap}
+.axScreen{position:absolute;inset:0;overflow:auto;background:#15151d}
+.axScreen img{display:block;width:100%;max-height:none}
+.axScreen small{position:sticky;bottom:0;display:block;background:#171722ed;padding:7px 14px;margin:0}
+.browserReview{padding:18px 22px;border-top:1px solid #383648}
+.browserReview h2{margin:0;font-size:21px}
+.browserReview p{margin:7px 0;font-size:15px;line-height:1.45;color:#cccbd4}
+.axPair{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
+.axPair>div{background:#11111a;border-radius:12px;padding:16px;overflow-wrap:anywhere}
+.axPair b{color:#c6afff}.axPair>div+div b{color:#88e3cc}
+.axPair article{padding:10px 0;border-top:1px solid #303040;margin-top:10px}
+.axPair small{margin:0}.axPair strong{color:#fff}
+.lensFoot[hidden]{display:none}
+@media(max-width:650px){.axPair{grid-template-columns:1fr}.lensMode button{padding:7px;font-size:12px}}
