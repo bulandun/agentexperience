@@ -21,6 +21,23 @@ export async function POST(req){
  }
  const body=await req.json()
  if(body.mode==='trial'){
+  if(body.live===true){
+   const encoder=new TextEncoder()
+   let closed=false
+   const stream=new ReadableStream({
+    async start(controller){
+     const send=event=>{if(!closed)controller.enqueue(encoder.encode(JSON.stringify(event)+'\n'))}
+     try{
+      const result=await trial(body,ask,send)
+      send({step:'complete',model,...result})
+     }catch(e){
+      send({error:e.message?.startsWith('Gemini returned')?e.message:'Gemini could not finish the pair. Please retry.'})
+     }finally{if(!closed)controller.close();closed=true}
+    },
+    cancel(){closed=true}
+   })
+   return new Response(stream,{headers:{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no'}})
+  }
   const result=await trial(body,ask)
   return json({model,...result},result.error?400:200)
  }

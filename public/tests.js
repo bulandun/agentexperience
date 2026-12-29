@@ -176,11 +176,63 @@ function reviewIndex(report,pages,box,out,install,rerun,key,fingerprint){
  $('#modal').close();change(rec?report.records.map(r=>r.id===rec.id?next:r):[next,...report.records])}
  }
  let question='',expected=''
+ let live=null
+ function agentView(title,state={},fallback){
+ const {step='ready',opened=[],count=fallback}=state
+ const done=step==='done',pos=['ready','select','read','done'].indexOf(step)
+ const status=['Ready','Selecting','Reading',state.passed?'Matched':'Miss'][pos]
+ const ids=new Set(opened.map(r=>r.row))
+ const cells=Array.from({length:count},(_,n)=>'<i class="'+(state.citation?.row===n?'cited':ids.has(n)?'open':'')+'" title="Record '+(n+1)+'"></i>').join('')
+ const steps=['Select','Read','Check'].map((label,index)=>'<div class="'+(index<pos?'active':'')+'">'+label+'</div>').join('')
+ const records=opened.slice().sort((a,b)=>Number(b.row===state.citation?.row)-Number(a.row===state.citation?.row)).map(r=>'<div><mark>'+(r.row===state.citation?.row?'Cited · ':'')+'#'+(r.row+1)+'</mark> '+esc(r.text)+'</div>').join('')
+ const answer=done?'<strong>'+esc(state.answer||'No answer')+'</strong><br>'+(state.passed?'Answer and citation verified':'<em>'+(state.supported?'Different wording or answer':'No supporting quote')+'</em>'):['Waiting for the test','Choosing relevant records…',opened.length?'Looking for a quote…':'No records selected'][pos]
+ return '<div class="axAgent" data-step="'+step+'"><div class="axAgentTitle">'+title+'<span>'+status+'</span></div><div class="axSteps">'+steps+'</div><div class="axMap" aria-hidden="true">'+cells+'</div><div class="axLegend"><span>'+count+' available</span><span>'+opened.length+' opened</span></div><div class="axResult">'+answer+'</div><div class="axNumbers">'+(done?'<span>'+(state.ms/1000).toFixed(2)+' s</span><span>'+(state.tokens?.toLocaleString()??'Unknown')+' tokens</span>':step==='read'?'Selection took '+(state.selectionMs/1000).toFixed(2)+' s':'')+'</div><div class="axEvidence">'+records+'</div></div>'
+ }
+ function watch(state,mode){
+ const left=state?.before,right=state?.after
+ const data=r=>r&&r.trace?{...r,step:'done'}:r
+ return '<div class="axWatchTop"><strong>'+mode+'</strong>'+(mode==='Last run'?'<button type="button" id="axReplay">↻ Replay run</button>':'')+'</div>'+
+ (state?.question?'<p>'+esc(state.question)+'</p>':'')+'<div class="benchGrid">'+agentView('Original',data(left),report.sourceCount)+agentView('AX index',data(right),report.records.length)+'</div><p>Each block represents one record. Colour shows opened records. White marks the cited record.</p>'
+ }
+ function bindWatch(){
+ const box=out.querySelector('.axWatch'),button=box.querySelector('#axReplay')
+ if(!button)return
+ button.onclick=()=>{
+ const pair=report.trials[0],state={question:pair.question},events=[]
+ for(const side of ['before','after']){
+ const r=pair[side],selectionMs=r.trace[0].ms
+ state[side]={step:'select',count:r.count}
+ events.push([selectionMs,side,{step:'read',count:r.count,opened:r.opened,selectionMs}],[r.ms,side,r])
+ }
+ const draw=()=>{box.innerHTML=watch(state,'Replay · recorded timings')}
+ draw()
+ for(const [ms,side,value] of events)setTimeout(()=>{if(box.isConnected){state[side]=value;draw()}},ms)
+ setTimeout(()=>{if(box.isConnected){box.innerHTML=watch(pair,'Last run');bindWatch()}},Math.max(pair.before.ms,pair.after.ms)+500)
+ }
+ }
+ async function readPair(res){
+ if(!res.ok||!res.headers.get('content-type')?.includes('ndjson'))return res.json()
+ const reader=res.body.pipeThrough(new TextDecoderStream()).getReader()
+ let buffer=''
+ while(true){
+ const {value,done}=await reader.read()
+ if(done)throw Error('Connection closed before both agents finished.')
+ const lines=(buffer+value).split('\n');buffer=lines.pop()
+ for(const line of lines){
+ if(!line.trim())continue
+ const event=JSON.parse(line)
+ if(event.error||event.step==='complete')return event
+ live[event.side]=event
+ const box=out.querySelector('.axWatch')
+ if(box)box.innerHTML=watch(live,'Live · '+esc(report.model))
+ }
+ }
+ }
  function trialPanel(){
  const excerpts=JSON.parse(fingerprint).flatMap(p=>p.items.map(i=>'<p>'+esc(i.s.slice(0,320))+'</p>')).join('')
  const runs=report.trials||[]
  const card=(title,r)=>'<div><b>'+title+' · '+(r.passed?'Pass':'Miss')+'</b><blockquote>'+esc(r.answer??'No answer')+'</blockquote><small>'+r.ms+' ms · '+(r.tokens??'Unknown')+' tokens · '+r.opened.length+' records opened</small><details><summary>Inspect trace</summary><p>'+esc(r.citation?.source||'No valid citation')+'</p><pre>'+esc(JSON.stringify(r,null,2))+'</pre></details></div>'
- return '<section class="release"><h3>Run a paired agent test</h3><p>Two fresh Gemini sessions each select up to five records and quote an answer. One uses scanned excerpts, the other your index. Four Google API calls per pair. Charges may apply.</p><details><summary>Choose an answer from the original excerpts</summary>'+excerpts+'</details><form id="trialAX"><label>Question<input required maxlength="300" placeholder="What is the monthly price of the Basic plan?" value="'+esc(question)+'"></label><label>Expected wording<input required maxlength="200" placeholder="Copy the exact phrase" value="'+esc(expected)+'"></label><p>The answer key stays out of both prompts. A pass requires an exact match ignoring case and spacing, plus a supporting quote. Check the context yourself.</p><button class="primary">Run both agents</button></form>'+
+ return '<section class="release"><h3>Run a paired agent test</h3><p>Two fresh Gemini sessions each select up to five records and quote an answer. One uses scanned excerpts, the other your index. Four Google API calls per pair. Charges may apply.</p><details><summary>Choose an answer from the original excerpts</summary>'+excerpts+'</details><form id="trialAX"><label>Question<input required maxlength="300" placeholder="What is the monthly price of the Basic plan?" value="'+esc(question)+'"></label><label>Expected wording<input required maxlength="200" placeholder="Copy the exact phrase" value="'+esc(expected)+'"></label><p>The answer key stays out of both prompts. A pass requires an exact match ignoring case and spacing, plus a supporting quote. Check the context yourself.</p><button class="primary">Run both agents</button></form><div class="axWatch" aria-live="polite">'+watch(live||runs[0],live?'Connecting…':runs.length?'Last run':'Agent activity')+'</div>'+
  (runs.length?'<h3>Exact matches · last '+runs.length+' pairs</h3><p>Original '+runs.filter(t=>t.before.passed).length+'/'+runs.length+' · Index '+runs.filter(t=>t.after.passed).length+'/'+runs.length+'</p>':'')+
  runs.map((t,i)=>'<details '+(!i?'open':'')+'><summary>'+esc(t.question)+' · '+(t.before.passed===t.after.passed?'Tie':t.after.passed?'Index win':'Original win')+'</summary><p>Expected “'+esc(t.expected)+'” · '+esc(t.model)+' · '+esc(t.completedAt)+'</p><div class="benchGrid">'+card('Original',t.before)+card('Index',t.after)+'</div></details>').join('')+'</section>'
  }
@@ -189,15 +241,17 @@ function reviewIndex(report,pages,box,out,install,rerun,key,fingerprint){
  if(busy)return
  const fields=e.target.querySelectorAll('input')
  question=fields[0].value.trim();expected=fields[1].value.trim()
+ live={question}
  busy=rerun.disabled=true;feedback='Running both agents on separate evidence…';render()
+ out.querySelector('.axWatch').scrollIntoView({block:'center'})
  try{
- const res=await fetch('/api/agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'trial',pages:JSON.parse(fingerprint),records:report.records,question,expected})})
- const result=await res.json()
+ const res=await fetch('/api/agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'trial',live:true,pages:JSON.parse(fingerprint),records:report.records,question,expected})})
+ const result=await readPair(res)
  if(!res.ok||!result.before||!result.after)throw Error(result.error||'Incomplete pair')
  report.trials=[result,...(report.trials||[])].slice(0,20)
  feedback='Pair complete. Inspect the quotes and trace below.';if(out.isConnected)save()
  }catch(err){feedback='Pair excluded. '+err.message}
- finally{busy=rerun.disabled=false;if(out.isConnected)render()}
+ finally{live=null;busy=rerun.disabled=false;if(out.isConnected)render()}
  }
  async function retest(){
  if(busy)return
@@ -248,7 +302,7 @@ function reviewIndex(report,pages,box,out,install,rerun,key,fingerprint){
  $('#undoAX').onclick=()=>{report.records=report.history.pop();feedback='Change undone.';save();render()}
  $('#retestAX').onclick=retest
  }
- if(stage===3)$('#trialAX').onsubmit=runPair
+ if(stage===3){$('#trialAX').onsubmit=runPair;bindWatch()}
  if(stage===3)$('#reportAX').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...report,history:undefined},null,2)],{type:'application/json'}));a.download='comparison.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
  if(stage===4)connectIndex(report,pages,box)
  }

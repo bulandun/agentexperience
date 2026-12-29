@@ -23,3 +23,20 @@ assert.equal(miss.before.passed,false)
 assert.equal(miss.before.tokens,null)
 console.log('Paired test fixture checks passed')
 assert.ok((await trial({...data,expected:'£1'},mock)).error)
+const {POST}=await import('./api/agents.js')
+process.env.GEMINI_API_KEY='fixture'
+const realFetch=global.fetch
+global.fetch=async(_,opts)=>{
+ const input=JSON.parse(JSON.parse(opts.body).contents[0].parts[0].text)
+ const {value}=await mock('',input)
+ return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(value)}]}}]})
+}
+const response=await POST(new Request(source,{method:'POST',headers:{origin:'https://example.org','content-type':'application/json'},body:JSON.stringify({...data,mode:'trial',live:true})}))
+const events=(await response.text()).trim().split('\n').map(line=>JSON.parse(line))
+for(const side of ['before','after']){
+ assert.deepEqual(events.filter(e=>e.side===side).map(e=>e.step),['select','read','done'])
+}
+assert.equal(events.at(-1).step,'complete')
+assert.equal(events.at(-1).before.passed,true)
+global.fetch=realFetch
+console.log('Both event streams passed')
