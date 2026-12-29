@@ -5,21 +5,21 @@ let saved=[],current,tab,sourceType='URL'
 try{saved=JSON.parse(localStorage.axProjects||'[]')}catch{}
 function show(html){$('#modal article').innerHTML=html;$('#modal').showModal()}
 $('#close').onclick=()=>$('#modal').close()
-$('#guide').onclick=()=>show('<h2>How AX works</h2><h3>1 · Enter a URL</h3><p>AX scans up to six public pages and picks up to three likely customer tasks. You can run a custom task separately.</p><h3>2 · Watch the Agent</h3><p>The Agent chooses links from the scanned HTML, one step at a time. AX checks each choice against the expected URL.</p><h3>3 · Diagnose and optimise</h3><p>Review the route and test a clearer link in a private copy. No changes are made to the live site.</p><h3>4 · Retest</h3><p>A fresh Agent attempts the same goal. Compare success and clicks before deciding whether to publish the HTML yourself.</p><p>This checks static navigation only. Content analysis is available separately. Agent tests send task and site data to Google.</p>')
+$('#guide').onclick=()=>show('<h2>How AX works</h2><p>AX checks the design of up to six public pages for unclear links, controls, forms and page structure.</p><p>Agents try to reach destinations using the links in the scanned HTML. Open a task to see its route. If a change could help, test it in a private preview.</p><p>This check cannot verify visual layout, JavaScript interactions or completed transactions. Your live site stays unchanged.</p>')
 const categories=[
 ['<circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/>','Website','See where agents lose the customer journey. Compare offers, test improvements and track sales.','Test my website →'],
 ['<path d="M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h5"/>','Document','Turn long documents into searchable sections with source references.','PDF · DOCX · TXT · MD'],
 ['<path d="M2 7l10-5 10 5v11l-10 5-10-5zM2 7l10 5 10-5M12 12v11M7 4.5l10 5"/>','Product catalogue','Organise products, prices and availability into structured records.','CSV · JSON']]
 function landing(){
-app.innerHTML='<div class="landing"><canvas class="wave"></canvas><section class="intro"><h1>Can an <span>Agent</span> use your site?</h1><p>Enter your URL. AX finds customer tasks and shows where Agents get stuck.</p><form id="quickAX"><div class="urlbar"><input aria-label="Website URL" placeholder="Enter your website URL" required autocomplete="url" inputmode="url"><button class="primary">Run Agents →</button></div><small>Only scan sites you manage. Up to 13 Agent calls send public page excerpts and links to Google. Charges may apply.</small><p role="alert" class="error"></p></form><div class="pillars"><span>Discover tasks</span><span>Watch Agents</span><span>Review fixes</span><span>Retest</span></div></section><section class="choices">'+categories.slice(1).map(([i,t,p,f],j)=>'<button class="choice" id="c'+(j+1)+'"><span class="symbol">'+icon(i)+'</span><span class="go">'+icon('<path d="M9 5l7 7-7 7"/>',19)+'</span><h2>'+t+'</h2><p>'+p+'</p><strong>'+f+'</strong></button>').join('')+'</section><section class="recent"><div class="row">Recent projects<button class="mutelink" id="example">Explore examples</button></div><div id="list"></div></section></div>'
-$('#quickAX').onsubmit=e=>{e.preventDefault();const url=e.target.querySelector('[aria-label="Website URL"]').value;importPage();$('#url').value=url;$('#url').form.requestSubmit()};$('#c1').onclick=()=>intake(1);$('#c2').onclick=()=>intake(2);$('#example').onclick=()=>{show('<h2>Explore examples</h2>'+categories.map((c,i)=>'<button class="file" data-demo="'+i+'">'+icon(c[0])+['Nursery website','Visitor guide','Furniture catalogue'][i]+'</button>').join(''));document.querySelectorAll('[data-demo]').forEach(b=>b.onclick=()=>{$('#modal').close();sample(+b.dataset.demo)})}
+app.innerHTML='<div class="landing"><canvas class="wave"></canvas><section class="intro"><h1>Is your website optimised for <span>AI Agents?</span></h1><p>Check your design and watch Agents try to find their way around.</p><form id="quickAX"><div class="urlbar"><input aria-label="Website URL" placeholder="Enter your website URL" required autocomplete="url" inputmode="url"><button class="primary">Test my website →</button></div><small>Only scan sites you manage. Up to 13 Agent calls send public page excerpts and links to Google. Charges may apply.</small><p role="alert" class="error"></p></form></section><div id="otherTools" hidden><section class="choices">'+categories.slice(1).map(([i,t,p,f],j)=>'<button class="choice" id="c'+(j+1)+'"><span class="symbol">'+icon(i)+'</span><span class="go">'+icon('<path d="M9 5l7 7-7 7"/>',19)+'</span><h2>'+t+'</h2><p>'+p+'</p><strong>'+f+'</strong></button>').join('')+'</section><section class="recent"><div class="row">Recent projects<button class="mutelink" id="example">Explore examples</button></div><div id="list"></div></section></div></div>'
+$('#quickAX').onsubmit=scanSite;$('#c1').onclick=()=>intake(1);$('#c2').onclick=()=>intake(2);$('#example').onclick=()=>{show('<h2>Explore examples</h2>'+categories.map((c,i)=>'<button class="file" data-demo="'+i+'">'+icon(c[0])+['Nursery website','Visitor guide','Furniture catalogue'][i]+'</button>').join(''));document.querySelectorAll('[data-demo]').forEach(b=>b.onclick=()=>{$('#modal').close();sample(+b.dataset.demo)})}
 $('#list').innerHTML=saved.length?saved.map((p,i)=>'<button class="file" data-i="'+i+'">'+icon('<path d="M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2z"/>',20)+esc(p.name)+'<span>Open</span></button>').join(''):'<small>Projects you create will appear here on this device.</small>'
 document.querySelectorAll('.file').forEach(b=>b.onclick=()=>review(saved[b.dataset.i]))
 wave()
 }
 function wave(){let c=$('.wave');if(!c)return;let w=c.clientWidth,h=c.clientHeight;c.width=w*2;c.height=h*2;let g=c.getContext('2d');g.scale(2,2)
 for(let j=0;j<50;j++){let f=j/49;for(let x=0;x<w;x+=4){let t=x/w,y=h*(.49+.21*Math.sin(8*t-2.2+f*2.6)+.16*Math.cos(t*13+f*2)+.19*(f-.5));let a=(.16+.71*Math.pow(Math.cos(f*5+t*3),2))*(.42+.58*Math.sin(t*Math.PI));g.fillStyle='rgba('+Math.round(121+68*(1-t))+','+Math.round(103+98*t*t)+',255,'+a+')';g.beginPath();g.arc(x,y,.55+.58*Math.cos(t*5+f)**2,0,7);g.fill()}}}
-window.onresize=wave;$('#home').onclick=landing;$('#projects').onclick=()=>{landing();$('.recent').scrollIntoView()}
+window.onresize=wave;$('#home').onclick=landing;$('#projects').onclick=()=>{landing();$('#otherTools').hidden=false;$('.recent').scrollIntoView()}
 function page(title,desc,html){app.innerHTML='<section class="page narrow"><button id="back" class="mutelink">Home / '+title+'</button><h1>'+title+'</h1><p class="muted">'+desc+'</p><form class="panel">'+html+'<p class="error" role="alert"></p></form></section>';$('#back').onclick=landing;scrollTo(0,0)}
 function example(){optimise('<!doctype html><html><head><title>Fern & Field</title><style>body{background:#f1f2e7;color:#254731;font:20px Georgia;margin:8%}h1{font-size:56px}input,button{padding:10px;font:inherit}</style></head><body><h1>Fern & Field</h1><p>Explore our Oxford nursery collection of native trees and wildflowers.</p><form role="search" action="/plants"><input name="q" type="search" placeholder="Search plants"><button>Search</button></form></body></html>','',false,true)}
 function optimise(raw,url,built=false,demo=false,collect=false){
@@ -102,44 +102,23 @@ else if(j===2)v.innerHTML='<h2>Review findings</h2><p>'+(doc?'Passages are split
 else{v.innerHTML='<textarea class="code" readonly aria-label="Content"></textarea>';$('.code').value=j===1?p.raw:json}})
 buttons[0].click();scrollTo(0,0)}
 
-function importPage(task=''){
- page('Prepare your navigation test','AX scans up to six public pages, identifies customer tasks and runs the tests.','<label for="url">Website URL</label><div class="urlbar"><input id="url" inputmode="url" autocomplete="url" required placeholder="www.example.com"><button class="primary">Run Agents →</button></div><div class="tools"><small id="progress" aria-live="polite">Only scan sites you manage. Up to 13 Agent calls send public page excerpts and links to Google. Charges may apply.</small><button type="button" class="mutelink" id="demo">Try an example</button></div>')
- $('#demo').onclick=()=>siteReview({pages:[{url:'https://example.com/',raw:'<title>Fern & Field</title><h1>Fern & Field</h1><p>Explore our nursery and native plant collection.</p><form role="search"><input type="search" name="query" placeholder="Search plants"></form>'},{url:'https://example.com/visit',raw:'<title>Visit us</title><main><h1>Visit the nursery</h1><p>Open Saturday and Sunday.</p></main>'}],skipped:[],demo:true})
- $('form').onsubmit=async e=>{e.preventDefault();let btn=$('.primary'),input=$('#url'),label=$('#progress'),err=$('.error'),value=input.value.trim();btn.disabled=true;err.textContent='';label.textContent='Checking crawl permissions, links and sitemap…';btn.textContent='Analysing…'
- try{let u=new URL(/^https?:\/\//i.test(value)?value:'https://'+value);u.protocol='https:';if(u.username||u.password||!u.hostname.includes('.'))throw Error('Enter a public domain.');u.hash='';u.search=''
- let res=await fetch('/api/scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:u.href}),signal:AbortSignal.timeout(60000)})
- if(!(res.headers.get('content-type')||'').includes('application/json'))throw Error('The scan service is unavailable. Please retry later.')
- let data=await res.json();if(!res.ok)throw Error(data.error);if(btn.isConnected)siteReview({...data,task})
- }catch(ex){err.textContent=ex.message;label.textContent='Try the canonical HTTPS address or check site access.'}finally{btn.disabled=false;btn.textContent='Run Agents →'}}
-}
-function installAX(paths){
- 
- function apply(){
- let loc=location.origin+location.pathname
- if(!paths.includes(loc))return
- let d=document,main=d.querySelector('main,[role=main]')||d.body
- if(!main)return
- let title=d.title||main.querySelector('h1')?.textContent.trim(),description=d.querySelector('meta[name=description]')?.content||main.querySelector('p')?.textContent.trim().slice(0,240)
- if(!title)return
- if(!d.title)d.title=title
- if(description&&!d.querySelector('meta[name=description]')){let m=d.createElement('meta');m.name='description';m.content=description;d.head.append(m)}
- if(!d.querySelector('script[type="application/ld+json"]')){let s=d.createElement('script');s.type='application/ld+json';s.textContent=JSON.stringify({'@context':'https://schema.org','@type':'WebPage',name:title,url:loc,description});d.head.append(s)}
- for(let f of d.querySelectorAll('input[placeholder]:not([type=hidden]),textarea[placeholder]'))if(!f.labels?.length&&!f.hasAttribute('aria-label')&&!f.hasAttribute('aria-labelledby'))f.setAttribute('aria-label',f.placeholder)
- Array.from(d.forms).forEach((f,i)=>{if(f.method==='get'&&f.getAttribute('role')==='search'&&!f.hasAttribute('toolname')&&f.querySelector('input[name][type=search]')&&!f.querySelector('input[type=password],input[type=file]')){f.setAttribute('toolname','search_site_'+(i+1));f.setAttribute('tooldescription','Search '+title+' using the search field.')}})
- }
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',apply,{once:true});else apply()
- window.addEventListener('load',apply,{once:true});setTimeout(apply,2200)
-}
-function siteReview(data){
- let pages=data.pages.map(p=>optimise(p.raw,p.url,false,!!data.demo,true)),total=pages.reduce((n,p)=>n+p.changes.filter(x=>!x.startsWith('Set the original')).length,0)
- let urls=pages.map(p=>p.url),script='('+installAX.toString()+')('+JSON.stringify(urls).replaceAll('<','\\u003c')+');'
- app.innerHTML='<section class="page"><button id="back" class="mutelink">New website scan</button><div class="row"><h1>'+esc(new URL(urls[0]).hostname)+'</h1><button id="install" class="primary">HTML setup</button></div><p class="muted">'+(data.demo?'Sample scan · ':'')+pages.length+' pages analysed · '+total+' proposed changes'+(data.remaining?' · More links available':'')+'</p><div class="tools"><label style="flex:1;min-width:0">Page<select id="pick">'+urls.map((url,i)=>'<option value="'+i+'">'+esc(url)+'</option>').join('')+'</select></label><button class="secondary" id="export">Download page HTML</button></div><p class="warn" id="notice"></p><div class="tools"><div class="tabs">'+['Page preview','Agent view','Changes','Code'].map(t=>'<button>'+t+'</button>').join('')+'</div><label><input type="checkbox" id="before" style="width:auto"> Show original</label></div><div class="panel" id="view"></div><p class="muted" style="margin-top:20px">Checks use server HTML. Scripts, external images and styles are disabled in the preview.</p>'+data.skipped.map(x=>'<p class="warn">'+esc(x)+'</p>').join('')+'</section>'
+async function scanSite(e){
+ e.preventDefault()
+ const form=e.currentTarget,btn=form.querySelector('button'),value=form.querySelector('input').value.trim(),err=form.querySelector('.error')
+ err.textContent='';btn.disabled=true;btn.textContent='Scanning…'
+ try{
+ const u=new URL(/^https?:\/\//i.test(value)?value:'https://'+value)
+ if(u.username||u.password||!u.hostname.includes('.'))throw Error('Enter a public website address.')
+ const res=await fetch('/api/scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:'https://'+u.host+u.pathname}),signal:AbortSignal.timeout(60000)})
+ const data=await res.json()
+ if(!res.ok||!data.pages?.length)throw Error(data.error||'No public pages found.')
+ if(!btn.isConnected)return
+ const pages=data.pages.map(p=>({url:p.url,raw:p.raw,name:parse(p.raw).title||new URL(p.url).pathname}))
+ const checks=inspectDesign(pages)
+ app.innerHTML='<section class="page studyPage"><button id="back" class="mutelink">← New test</button><h1>'+esc(new URL(pages[0].url).hostname)+'</h1><p class="muted">'+pages.length+' public '+(pages.length===1?'page':'pages')+' · HTML only · Website unchanged</p><div id="routes"></div>'+designView(checks)+'<small>Design flags are suggestions to review. Live forms, layout and signed-in tasks were not tested.</small></section>'
  $('#back').onclick=landing
- function download(str,name){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([str],{type:'application/octet-stream'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
- $('#export').onclick=()=>download(current.html,'page-'+(Number($('#pick').value)+1)+'.html')
- const htmlSetup=$('#install');htmlSetup.onclick=()=>{show('<h2>HTML setup</h2><p>Download the script and place it at the root of '+esc(new URL(urls[0]).hostname)+'. Add this line to the shared page head.</p><pre>&lt;script defer src="/ax-agent.js"&gt;&lt;/script&gt;</pre><p>It checks the '+pages.length+' listed paths after loading and fills missing metadata, field labels and eligible search declarations. It leaves page layout unchanged. Main landmark changes require the HTML export.</p><p>Test on staging using matching paths and update the domain in the script for staging. Remove the script tag to roll back. Agents that skip JavaScript need server HTML edits.</p><br><button id="getjs" class="primary">Download ax-agent.js</button>');$('#getjs').onclick=()=>download(script,'ax-agent.js')}
- const indexButton=document.createElement('button');indexButton.id='install';indexButton.className='primary';indexButton.hidden=true;htmlSetup.id='htmlSetup';htmlSetup.className='secondary';htmlSetup.after(indexButton);htmlSetup.parentElement.insertBefore(indexButton,htmlSetup);$('#export').before(htmlSetup)
- function pick(){current=pages[$('#pick').value];current.changes=current.changes.filter(t=>!t.startsWith('Set the original'));let doc=parse(current.raw);doc.querySelectorAll('script,style,noscript').forEach(n=>n.remove());$('#notice').textContent=doc.body.textContent.trim().length<35?'Little visible text in server HTML. JavaScript-rendered content may be missing.':'';$('#before').checked=false;display(2)}
- $('#pick').onchange=pick;$('#before').onchange=()=>display(tab);document.querySelectorAll('.tabs button').forEach((b,i)=>b.onclick=()=>display(i));pick();guidedWebsite(pages,data.demo,data.task);scrollTo(0,0)
+ scrollTo(0,0)
+ navigationTest($('#routes'),pages,checks)
+ }catch(ex){if(!btn.isConnected)landing();$('.error').textContent=ex.message;btn.disabled=false;btn.textContent='Test my website →'}
 }
 landing()
