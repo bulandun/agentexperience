@@ -1,3 +1,4 @@
+import {understand,validExcerpts} from '../lib/understanding.mjs'
 import {journey,validJourney,study,validStudy} from '../lib/journey.mjs'
 import {streamOutput} from '../lib/live.mjs'
 import {guide,validTasks} from '../lib/guide.mjs'
@@ -41,6 +42,10 @@ export async function POST(req){
  }
  const invalidRecords=revised=>!Array.isArray(revised)||!revised.length||revised.length>60||JSON.stringify(revised).length>55000||new Set(revised.map(r=>r?.id)).size!==revised.length||revised.some(r=>!r||typeof r.id!=='string'||!r.id||typeof r.source!=='string'||typeof r.text!=='string'||!r.text.trim()||r.text.length>1000||typeof r.topic!=='string')
  const body=await req.json()
+ if(body.mode==='reading'){
+ if(!validExcerpts(body.excerpts))return json({error:'Invalid content'},400)
+ return json(await understand(body.excerpts,[],ask))
+ }
  if(body.mode==='journey'||body.mode==='study'){
  if(!(body.mode==='study'?validStudy(body):validJourney(body)))return json({error:'Check the task and destination. This test supports up to six scanned pages and 80 links per page.'},400)
  const enc=new TextEncoder()

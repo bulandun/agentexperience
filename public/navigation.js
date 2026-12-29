@@ -21,19 +21,31 @@ function navigationTest(root,pages,checks){
  })
  const links=graph[0].links
  const targets=pages.slice(1).filter(p=>url(p.url)&&url(p.url)!==start&&new URL(p.url).origin===new URL(start).origin)
+ const excerpts=pages.map(p=>{
+ const d=parse(p.raw)
+ d.querySelectorAll('script,style,noscript,nav,footer,template,[hidden],[aria-hidden="true"]').forEach(el=>el.remove())
+ const content=d.querySelector('main,[role=main]')||d.body
+ content.querySelectorAll("h1,h2,h3,h4,p,div,li,button,a,br,section").forEach(el=>el.after(" "))
+ return (content.innerText||content.textContent).replace(/\s+/g,' ').trim().slice(0,2400)
+ })
+ const summaries=excerpts.map(x=>x.slice(0,600))
  root.innerHTML='<h2>Agent routes</h2>'
  if(!targets.length||graph.some(p=>p.links.length>80)){
  root.innerHTML+='<p>'+(!targets.length?'This test needs a second scanned page on the same site.':'This page exceeds the 80-link test limit. No links were silently removed.')+'</p>'
+ const box=document.querySelector('#reading')
+ fetch('/api/agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'reading',excerpts:[excerpts[0]]})}).then(res=>res.json()).then(data=>showUnderstanding(box,data,graph)).catch(()=>showUnderstanding(box,null,graph))
  return
  }
- const summaries=pages.map(p=>{
- const d=parse(p.raw)
- d.querySelectorAll('script,style,noscript,nav,footer,header,template').forEach(el=>el.remove())
- return [d.querySelector('meta[name=description]')?.content,(d.querySelector('main')||d.body).textContent].join(' ').replace(/\s+/g,' ').trim().slice(0,600)
- })
- automaticStudy(root,graph,summaries,checks)
+ automaticStudy(root,graph,summaries,checks,excerpts,document.querySelector('#reading'))
 }
-function automaticStudy(panel,graph,summaries,checks){
+function showUnderstanding(box,data,graph){
+ if(!data?.items?.length){box.textContent='Content check unavailable. No conclusions drawn.';return}
+ box.innerHTML='<h2>What the Agent understood</h2>'+data.items.map(x=>{
+ const title=x.suggestion?'Review':'Source found'
+ return '<details><summary class="compactRow"><span>'+esc(x.question)+'</span><span class="'+(x.suggestion?'attention':'')+'">'+title+'</span><b>+</b></summary><p><strong>Agent answer</strong> · '+esc(x.answer||'No answer with a matching quote in the sampled text.')+'</p>'+(x.suggestion?'<p><strong>Suggested change</strong> · '+esc(x.suggestion)+'</p>':'')+(x.quote?'<p>“'+esc(x.quote)+'”</p>':'')+'<small>'+esc(graph[x.page].href)+'</small></details>'
+ }).join('')+'<small>Based on text samples. Check the Agent’s interpretation against each quote.</small>'
+}
+function automaticStudy(panel,graph,summaries,checks,excerpts,readingBox){
  const q=s=>panel.querySelector(s)
  const reasons={reached:'Reached the expected page',loop:'Returned to a previous page','dead-end':'No links to follow','no-choice':'No useful link found',outside:'Outside the scan · inconclusive',limit:'Stopped after four links',unavailable:'Agent unavailable · no score'}
  const inconclusive=r=>['outside','unavailable'].includes(r.outcome)
@@ -41,12 +53,12 @@ function automaticStudy(panel,graph,summaries,checks){
  const count=rs=>rs.filter(reached).length
  panel.innerHTML='<section class="routeBlock"><h2 role="status" id="studyStatus">Finding tasks…</h2><div id="studyTasks"></div><div id="proposals"></div><div id="studyFinal" aria-live="polite"></div></section>'
  const status=q('#studyStatus'),tasks=q('#studyTasks'),proposals=q('#proposals'),final=q('#studyFinal')
- let tests,baseline,planningTokens
+ let tests,baseline,planningTokens,reading
  const card=(i,side)=>q('#'+side+i)
  async function run(menu,side){
  const isFirst=side==='original',rows=[]
  status.textContent=isFirst?'Finding likely customer tasks…':'Fresh Agents are testing the same tasks…'
- const res=await fetch('/api/agents',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(160000),body:JSON.stringify({mode:'study',graph:menu,...(isFirst?{summaries}:{tests})})})
+ const res=await fetch('/api/agents',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(160000),body:JSON.stringify({mode:'study',graph:menu,...(isFirst?{summaries,excerpts}:{tests})})})
  if(!res.ok)throw Error((await res.json()).error||'Could not run the study.')
  const reader=res.body.pipeThrough(new TextDecoderStream()).getReader()
  let buffer=''
@@ -60,6 +72,7 @@ function automaticStudy(panel,graph,summaries,checks){
  const e=JSON.parse(line)
  if(e.error)throw Error(e.error)
  if(e.step==='planning')continue
+ if(e.step==='reading'){reading=e;showUnderstanding(readingBox,e,graph);continue}
  if(e.step==='plan'){
  if(isFirst){
  tests=e.tests;planningTokens=e.planningTokens
@@ -113,7 +126,7 @@ function automaticStudy(panel,graph,summaries,checks){
  return {i,prior,link:{label:t.label,href:t.target},optional:inconclusive(rows[i])||reached(rows[i])&&rows[i].clicks===1}
  }).filter(Boolean)
  const fixes=changes.filter(c=>!c.optional)
- const data={scope:'Scanned HTML navigation',design:checks,graph,tests,planningTokens,baseline}
+ const data={scope:'Scanned HTML navigation and content',reading,design:checks,graph,tests,planningTokens,baseline}
  const simple=rows.every(r=>reached(r)&&r.clicks===1)
  const advice=simple?'Keep the current links. Every tested page took one click.':fixes.length?'Test the suggested changes in a private preview.':'Open a task to review the route. No link changes suggested.'
  proposals.innerHTML='<p>'+advice+'</p>'+fixes.map(c=>'<label class="suggestion"><input type="checkbox" data-change="'+c.i+'" checked><span>'+(c.prior?'Rename “'+esc(c.prior.label||c.prior.href)+'”':'Add a direct link')+' → <strong>'+esc(c.link.label)+'</strong><small>'+esc(c.link.href)+'</small></span></label>').join('')+(fixes.length?'<button class="primary" id="approveStudy">Apply &amp; retest →</button><small>Preview only · Up to '+tests.length*4+' Agent calls. Charges may apply.</small>':'')+'<button class="mutelink" id="baselineDownload">Download report</button>'
@@ -147,9 +160,9 @@ function automaticStudy(panel,graph,summaries,checks){
  }
  }
  async function start(){
- tasks.innerHTML='';final.innerHTML='';proposals.innerHTML=''
+ reading=null;readingBox.textContent='Checking your content…';tasks.innerHTML='';final.innerHTML='';proposals.innerHTML=''
  try{baseline=await run(graph,'original');review()}
- catch(err){status.textContent=err.message;final.innerHTML='<button class="secondary">Retry study</button>';final.firstChild.onclick=start}
+ catch(err){if(!reading)showUnderstanding(readingBox,null,graph);status.textContent=err.message;final.innerHTML='<button class="secondary">Retry study</button>';final.firstChild.onclick=start}
  }
  start()
 }
