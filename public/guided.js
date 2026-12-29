@@ -7,6 +7,7 @@ function guidedWebsite(pages,demo){
  advanced.innerHTML='<summary>Advanced · HTML and page previews</summary><div id="advancedTools"></div>'
  while(intro.nextSibling)advanced.lastElementChild.append(intro.nextSibling)
  intro.after(main,advanced)
+ const navTest=document.createElement("section");navTest.className="guided workAX focusAX";main.after(navTest);if(typeof navigationTest==='function')navigationTest(navTest,pages)
  const pagesData=pages.map(p=>{let size=0;return {url:p.url,items:axSnapshot(p,'raw').items.slice(0,65).filter(x=>(size+=JSON.stringify(x).length)<8000)}})
  const topics=['Purpose','Offer','Pricing','Getting started','Using the service']
  const advice=['Describe what you do and who you help.','Describe a specific product or service and its benefits.','Publish a price, billing period or the conditions of a free offer.','Add a clearly labelled way to register, book or enquire.','Show the steps for completing this task.']
@@ -160,7 +161,8 @@ function guidedWebsite(pages,demo){
  }
  function analyse(){
  const missed=topics.filter((_,i)=>!base.before.answers[i])
- draw('<section class="focusAX"><div class="agentTop">'+robot+'<strong>Agent analysis complete</strong><span>'+seconds(base.before.ms+base.preparationMs)+'</span></div><h2>'+count(base.before)+' of 5 answers included a citation</h2><p>'+(missed.length?'Missing evidence for '+esc(missed.join(', '))+'.':'All five questions have a cited passage to review.')+' The Agent received '+base.sourceCount+' excerpts. AX proposes a smaller, topic-based file for the next test.</p><button class="primary" id="nextGuide">Review recommendations →</button></section><h3>What the Agent found</h3>'+evidence()+tip+processMap()+trail(base.analysisActivity)+sources(original,'Original excerpts'))
+ draw('<section class="focusAX"><div class="agentTop">'+robot+'<strong>Agent analysis complete</strong><span>'+seconds(base.before.ms+base.preparationMs)+'</span></div><h2>'+count(base.before)+' of 5 answers included a citation</h2><p>'+(missed.length?'Missing evidence for '+esc(missed.join(', '))+'.':'All five questions have a cited passage to review.')+' The Agent received '+base.sourceCount+' excerpts. AX proposes a smaller, topic-based file for the next test.</p><button class="primary" id="nextGuide">Review recommendations →</button> <button id="jumpNav" class="secondary">Test navigation</button></section><h3>What the Agent found</h3>'+evidence()+tip+processMap()+trail(base.analysisActivity)+sources(original,'Original excerpts'))
+ q('#jumpNav').onclick=()=>navTest.scrollIntoView({block:'start'})
  q('#nextGuide').onclick=()=>go(1)
  }
  function invalidate(){
