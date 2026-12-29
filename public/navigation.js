@@ -32,7 +32,7 @@ function navigationTest(root,pages,checks,lens){
  root.innerHTML='<h2>Agent routes</h2>'
  if(!targets.length||graph.some(p=>p.links.length>80)){
  root.innerHTML+='<p>'+(!targets.length?'This test needs a second scanned page on the same site.':'This page exceeds the 80-link test limit. No links were silently removed.')+'</p>'
- lens.action.then(()=>lens.finish())
+ Promise.all([lens.action,lens.visual]).then(()=>lens.finish())
  const box=document.querySelector('#reading')
  fetch('/api/agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'reading',excerpts:[excerpts[0]]})}).then(res=>res.json()).then(data=>showUnderstanding(box,data,graph)).catch(()=>showUnderstanding(box,null,graph))
  return
@@ -48,13 +48,13 @@ function showUnderstanding(box,data,graph){
 }
 function automaticStudy(panel,graph,summaries,checks,excerpts,readingBox,lens){
  const q=s=>panel.querySelector(s)
- const reasons={reached:'Reached the expected page',loop:'Returned to a previous page','dead-end':'No links to follow','no-choice':'No useful link found',outside:'Outside the scan · inconclusive',limit:'Stopped after four links',unavailable:'Agent unavailable · no score'}
+ const reasons={reached:'Selected the expected URL',loop:'Returned to a previous page','dead-end':'No links to follow','no-choice':'No useful link selected',outside:'Outside the scan · inconclusive',limit:'Stopped after four links',unavailable:'Agent unavailable · no score'}
  const inconclusive=r=>['outside','unavailable'].includes(r.outcome)
  const reached=r=>r.outcome==='reached'
  const count=rs=>rs.filter(reached).length
  panel.innerHTML='<section class="routeBlock"><h2 role="status" id="studyStatus">Finding tasks…</h2><div id="studyTasks"></div><div id="proposals"></div><div id="studyFinal" aria-live="polite"></div></section>'
  const status=q('#studyStatus'),tasks=q('#studyTasks'),proposals=q('#proposals'),final=q('#studyFinal')
- let tests,baseline,planningTokens,reading,interaction
+ let tests,baseline,planningTokens,reading,interaction,visual
  const card=(i,side)=>q('#'+side+i)
  async function run(menu,side){
  const isFirst=side==='original',rows=[]
@@ -93,6 +93,12 @@ function automaticStudy(panel,graph,summaries,checks,excerpts,readingBox,lens){
  lens.route(e,side,tests[e.i].task)
  if(e.step==='looking')badge.textContent='Reading '+new URL(e.page).pathname
  if(e.step==='looking')box.lastElementChild.textContent='Choosing from '+e.count+' links on '+e.page
+ if(e.step==='decision'&&e.input){
+ const details=document.createElement('details')
+ details.className='axProof'
+ details.innerHTML='<summary>See the '+e.input.menu.length+' link choices sent to the Agent</summary><p>'+esc(e.input.goal)+'</p><small>'+esc(e.input.page)+'</small>'+e.input.menu.map(l=>'<div>'+(l.id===e.choice?'<strong>Selected · </strong>':'')+esc(l.label||'Unlabelled')+'<small>'+esc(l.href)+'</small></div>').join('')+(e.choice===null?'<p>No selection</p>':'')
+ box.firstElementChild.append(details)
+ }
  if(e.step==='decision'&&e.link){
  const step=document.createElement('p')
  step.textContent=++row.clicks+' · '+(e.link.label||'Unlabelled link')+' → '+e.link.href
@@ -100,10 +106,10 @@ function automaticStudy(panel,graph,summaries,checks,excerpts,readingBox,lens){
  }
  if(e.step==='result'){
  row.outcome=e.outcome
- const short=r=>reached(r)?r.clicks+(r.clicks===1?' click':' clicks'):inconclusive(r)?'Unclear':'Blocked'
+ const short=r=>reached(r)?r.clicks+(r.clicks===1?' step':' steps'):inconclusive(r)?'Unclear':'No match'
  badge.textContent=(isFirst?'':short(baseline.rows[e.i])+' → ')+short(row)
  badge.style.color=reached(row)?'#87e5ce':'#ffc18d'
- box.lastElementChild.textContent=reasons[e.outcome]+' · '+row.clicks+(row.clicks===1?' click':' clicks')
+ box.lastElementChild.textContent=reasons[e.outcome]+' · '+row.clicks+(row.clicks===1?' step':' steps')
  box.lastElementChild.style.color=reached(row)?'#87e5ce':'#ffc18d'
  }
  }
@@ -116,7 +122,7 @@ function automaticStudy(panel,graph,summaries,checks,excerpts,readingBox,lens){
  }
  function summary(rows){
  const unknown=rows.filter(inconclusive).length
- return count(rows)+' of '+rows.length+' target pages reached'+(unknown?' · '+unknown+' inconclusive':'')
+ return count(rows)+' of '+rows.length+' expected URLs selected'+(unknown?' · '+unknown+' inconclusive':'')
  }
  function review(){
  const rows=baseline.rows,links=graph[0].links
@@ -128,10 +134,10 @@ function automaticStudy(panel,graph,summaries,checks,excerpts,readingBox,lens){
  return {i,prior,link:{label:t.label,href:t.target},optional:inconclusive(rows[i])||reached(rows[i])&&rows[i].clicks===1}
  }).filter(Boolean)
  const fixes=changes.filter(c=>!c.optional)
- const data={scope:'Scanned HTML navigation and content',reading,design:checks,interaction,graph,tests,planningTokens,baseline}
+ const data={scope:'Scanned HTML navigation, content and sampled images',visual,reading,design:checks,interaction,graph,tests,planningTokens,baseline}
  const simple=rows.every(r=>reached(r)&&r.clicks===1)
- const advice=simple?'Keep the current links. Every tested page took one click.':fixes.length?'Test the suggested changes in a private preview.':'Open a task to review the route. No link changes suggested.'
- proposals.innerHTML='<p>'+advice+'</p>'+fixes.map(c=>'<label class="suggestion"><input type="checkbox" data-change="'+c.i+'" checked><span>'+(c.prior?'Rename “'+esc(c.prior.label||c.prior.href)+'”':'Add a direct link')+' → <strong>'+esc(c.link.label)+'</strong><small>'+esc(c.link.href)+'</small></span></label>').join('')+(fixes.length?'<button class="primary" id="approveStudy">Apply &amp; retest →</button><small>Preview only · Up to '+tests.length*4+' Agent calls. Charges may apply.</small>':'')+'<button class="mutelink" id="baselineDownload">Download report</button>'
+ const advice=simple?'Keep the current links. Every expected URL was selected in one step.':fixes.length?'Test the suggested changes in a private preview.':'Open a task to review the route. No link changes suggested.'
+ proposals.innerHTML='<small>Agents choose links from scanned HTML. A URL match does not verify a page load or completed task.</small><p>'+advice+'</p>'+fixes.map(c=>'<label class="suggestion"><input type="checkbox" data-change="'+c.i+'" checked><span>'+(c.prior?'Rename “'+esc(c.prior.label||c.prior.href)+'”':'Add a direct link')+' → <strong>'+esc(c.link.label)+'</strong><small>'+esc(c.link.href)+'</small></span></label>').join('')+(fixes.length?'<button class="primary" id="approveStudy">Apply &amp; retest →</button><small>Preview only · Up to '+tests.length*4+' Agent calls. Charges may apply.</small>':'')+'<button class="mutelink" id="baselineDownload">Download report</button>'
  q('#baselineDownload').onclick=()=>download(data)
  if(!fixes.length)return
  const button=q('#approveStudy'),boxes=[...proposals.querySelectorAll('[data-change]')]
@@ -163,7 +169,7 @@ function automaticStudy(panel,graph,summaries,checks,excerpts,readingBox,lens){
  }
  async function start(){
  reading=null;readingBox.textContent='Checking your content…';tasks.innerHTML='';final.innerHTML='';proposals.innerHTML=''
- try{[baseline,interaction]=await Promise.all([run(graph,'original'),lens.action]);review()}
+ try{[baseline,interaction,visual]=await Promise.all([run(graph,'original'),lens.action,lens.visual]);review()}
  catch(err){if(!reading)showUnderstanding(readingBox,null,graph);status.textContent=err.message;final.innerHTML='<button class="secondary">Retry study</button>';final.firstChild.onclick=start}finally{lens.finish()}
  }
  start()

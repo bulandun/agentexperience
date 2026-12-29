@@ -31,3 +31,16 @@
 @media(prefers-reduced-motion:reduce){#lens i{animation:none!important}}
 .lensResult:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;padding:13px 16px;background:#20202b;font-size:14px}
 .lensResult span{color:#cccbd9}.lensResult button{color:#c7b3ff;margin-left:auto;font-size:14px}
+.axPhotos{margin-top:14px;overflow-wrap:anywhere}
+.axPhotos article,.axSamples{display:flex;gap:22px;align-items:flex-start;padding:20px 0;border-top:1px solid #353443}
+.axPhotos img{width:23%;max-height:185px;object-fit:contain;background:#22222b;border-radius:10px}
+.axPhotos article p{margin:8px 0;font-size:15px;line-height:1.48}
+.axPhotos b{color:#c3b0fa;margin-right:6px}
+.axPhotos strong,.axPhotos .axDraft b{color:#8ae6d1}
+@media(max-width:600px){.axPhotos article{display:block}.axPhotos article img{width:100%;margin-bottom:10px}}
+.lensMap button span{white-space:nowrap;font-size:11px}
+.axProof{padding:12px 16px;font-size:14px;overflow-wrap:anywhere;line-height:1.5}
+.axProof summary{cursor:pointer;color:#c3afff}
+.axProof div{padding:6px 0;border-top:1px solid #353443}
+.axProof strong{color:#87e5ce}
+.axProof small{display:block;margin:0}

@@ -1,6 +1,6 @@
 // Preview only. Construct an inert document with no live navigation, script execution or form submission.
 function mountLens(host,pages,assets){
- host.innerHTML='<div class="lensHeader"><div class="lensMode"><button aria-pressed="true">Human view</button><button aria-pressed="false">Agent view</button></div><select aria-label="Inspect page">'+pages.map((p,i)=>'<option value="'+i+'">'+esc(new URL(p.url).pathname)+'</option>').join('')+'</select></div><div class="lensGrid"><div class="lensStage"><iframe sandbox="allow-same-origin" tabindex="-1" title="Isolated website snapshot" referrerpolicy="no-referrer"></iframe><div class="lensMap" hidden></div></div><aside><div class="lensTitle"><i></i><strong>Agent activity</strong></div><div class="lensFeed" aria-live="polite"></div></aside></div><div class="lensResult" hidden></div><div class="lensFoot"><span>Static page copy · Some assets may be missing</span><button class="mutelink" hidden>Follow live</button></div>'
+ host.innerHTML='<div class="lensHeader"><div class="lensMode"><button aria-pressed="true">Page copy</button><button aria-pressed="false">Agent view · HTML</button></div><select aria-label="Inspect page">'+pages.map((p,i)=>'<option value="'+i+'">'+esc(new URL(p.url).pathname)+'</option>').join('')+'</select></div><div class="lensGrid"><div class="lensStage"><iframe sandbox="allow-same-origin" tabindex="-1" title="Isolated website snapshot" referrerpolicy="no-referrer"></iframe><div class="lensMap" hidden></div></div><aside><div class="lensTitle"><i></i><strong>Agent activity</strong></div><div class="lensFeed" aria-live="polite"></div></aside></div><div class="lensResult" hidden></div><div class="lensFoot"><span>Static page copy · Some assets may be missing</span><button class="mutelink" hidden>Follow live</button></div>'
  const q=s=>host.querySelector(s),frame=q('iframe'),map=q('.lensMap'),feed=q('.lensFeed'),picker=q('select'),follow=q('.lensFoot button')
  const buttons=host.querySelectorAll('.lensMode button')
  const models=new Map(),changes=new Map()
@@ -42,7 +42,7 @@ function mountLens(host,pages,assets){
  }
  function paint(i,index=-1,after=preview){
  preview=after
- q('.lensFoot span').textContent=(after?'AX link preview':'Original page copy')+' · Static HTML · Some assets may be missing'
+ q('.lensFoot span').textContent=(after?'AX link preview':'Original page copy')+(agent?' · Extracted controls. Open a task below for the exact links sent.':' · Scripts disabled. Styling and images may differ from the live page.')
 
  current=i;active=index;picker.value=String(i)
  const {d,css,items}=model(i)
@@ -69,7 +69,7 @@ function mountLens(host,pages,assets){
  doc.querySelectorAll('img').forEach(img=>img.addEventListener('load',centre,{once:true}))}
  else doc.documentElement.scrollTop=0
  const heading=clean(Array.from(d.querySelector('h1,h2')?.childNodes||[],n=>n.textContent).join(' ')||page.name)
- map.innerHTML='<small>PAGE HEADING</small><strong>'+esc(heading||'No heading')+'</strong><small>INTERACTIVE ELEMENTS · '+items.length+'</small>'+items.map((x,j)=>x.added&&!after?'':'<button data-node="'+j+'" '+(j===index?'aria-current="true"':'')+'><span>'+x.role+'</span><b>'+esc(updated?.get(j)||x.label||'No label')+'</b><em>'+esc(x.href?x.href.replace(new URL(page.url).origin,''):x.kind)+'</em></button>').join('')
+ map.innerHTML='<small>PAGE HEADING</small><strong>'+esc(heading||'No heading')+'</strong><small>HTML CONTROLS · '+items.filter(x=>after||!x.added).length+'</small>'+items.map((x,j)=>x.added&&!after?'':'<button data-node="'+j+'" '+(j===index?'aria-current="true"':'')+'><span>'+x.role+'</span><b>'+esc(updated?.get(j)||x.label||'No label')+'</b><em>'+esc(x.href?x.href.replace(new URL(page.url).origin,''):x.kind)+'</em></button>').join('')
  map.querySelectorAll('button').forEach(b=>b.onclick=()=>{pause();setMode(false);paint(i,+b.dataset.node)})
  const selected=map.querySelector('[aria-current]')
  map.scrollTop=selected?Math.max(0,selected.offsetTop-map.clientHeight/2):0
@@ -125,10 +125,10 @@ function mountLens(host,pages,assets){
  log('Agent · '+title,'Choosing a control in the page copy…')
  const res=await fetch('/api/agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'control',controls:items.map(({role,label})=>({role,label})),goal}),signal:AbortSignal.timeout(49000)})
  if(!res.ok)throw Error()
- const {choice,tokens}=await res.json()
+ const {choice,tokens,input,ms}=await res.json()
  await ready
  const x=items[choice]
- const outcome=msg=>{log('Agent · '+title,msg,x?[0,choice,false]:null);return {goal,title,choice,label:x?.label,status:msg,tokens}}
+ const outcome=msg=>{log('Agent · '+title,msg,x?[0,choice,false]:null);return {goal,title,input,ms,choice,label:x?.label,status:msg,tokens}}
  if(!x)return outcome('No matching control selected')
  if(!match(x))return outcome('Unexpected choice · '+x.label)
  // Use a fresh snapshot for this check, leaving the original untouched.
@@ -144,7 +144,7 @@ function mountLens(host,pages,assets){
  let received=false
  el.addEventListener('click',()=>{received=true},{once:true})
  el.click()
- return outcome(received?'Clicked “'+(x.label||x.role)+'” in copy · no live action':'Click blocked')
+ return outcome(received?'Clicked “'+(x.label||x.role)+'” in copy · no live action':'Selected “'+(x.label||x.role)+'” · click unconfirmed in copy')
  }
  function begin(approved){
  const items=model(0).items
@@ -176,6 +176,12 @@ function mountLens(host,pages,assets){
  if(r.title){
  box.hidden=false
  box.innerHTML='<strong>'+esc(r.title)+'</strong><span>'+esc(r.status)+'</span>'
+ if(r.input){
+ const panel=document.createElement('details')
+ panel.className='axProof'
+ panel.innerHTML='<summary>Agent input · '+r.input.elements.length+' controls</summary><p>'+esc(r.input.task)+'</p>'+r.input.elements.map(x=>'<div>'+(x.id===r.choice?'<strong>Selected · </strong>':'')+esc(x.role)+' · '+esc(x.label||'No label')+'</div>').join('')
+ box.after(panel)
+ }
  if(Number.isInteger(r.choice)){
  const inspect=document.createElement('button')
  inspect.textContent='Show on page →'
@@ -185,5 +191,6 @@ function mountLens(host,pages,assets){
  }
  return r
  })
- return {route,begin,action:result,finish(){follow.hidden=true;q('.lensTitle strong').textContent='Activity log';host.classList.add('finished')}}
+ const visual=checkImages($('#visual'),pages[0],assets,log)
+ return {route,begin,visual,action:result,finish(){follow.hidden=true;q('.lensTitle strong').textContent='Activity log';host.classList.add('finished')}}
 }
