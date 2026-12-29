@@ -13,7 +13,7 @@ function inspectDesign(pages){
  const visible=e=>!e.closest('[hidden],[inert],[aria-hidden="true"],[style*="display:none" i],[style*="display: none" i]')
  const text=e=>clean(e?.textContent)||clean(e?.querySelector('img[alt]')?.alt)
  const name=e=>clean((e.getAttribute('aria-labelledby')||'').split(/\s+/).map(id=>text(d.getElementById(id))).join(' '))||clean(e.getAttribute('aria-label'))||clean(Array.from(e.labels||[],text).join(' '))||(e.matches('input[type=button],input[type=submit],input[type=reset]')?clean(e.value):e.matches('select,input,textarea')?clean(e.alt):text(e))||clean(e.title)
- const issues=(i,e,reason)=>checks[i].issues.push({page:page.url,element:e.localName+(e.id?'#'+e.id:e.getAttribute('type')?' ['+e.getAttribute('type')+']':''),reason})
+ const issues=(i,e,reason)=>checks[i].issues.push({page:page.url,destination:e.localName==='a'?clean(e.getAttribute('href')).split('?')[0].slice(0,160):'',element:e.localName+(e.id?'#'+e.id:e.getAttribute('type')?' ['+e.getAttribute('type')+']':''),reason})
  const destinations=new Map()
  for(const a of d.querySelectorAll('a[href],[role=link]')){
  if(!visible(a))continue
@@ -44,12 +44,23 @@ function inspectDesign(pages){
  }
  return checks
 }
+function groupedEvidence(issues){
+ const groups=new Map()
+ for(const x of issues){
+ const title=x.reason+(x.destination?' → '+x.destination:'')
+ const key=JSON.stringify([title,x.element])
+ if(!groups.has(key))groups.set(key,{title,element:x.element,pages:new Set(),count:0})
+ const group=groups.get(key)
+ group.pages.add(x.page);group.count++
+ }
+ return Array.from(groups.values(),g=>'<p>'+esc(g.title)+(g.count>1?' × '+g.count:'')+'<small>'+esc(g.element)+' · '+esc(Array.from(g.pages).join(' · '))+'</small></p>').join('')
+}
 function designView(checks){
  const total=checks.filter(c=>c.issues.length).length
  return '<section class="designReview"><h2>'+(total?total+(total===1?' design area needs':' design areas need')+' review':'No issues flagged in these checks')+'</h2>'+checks.map(c=>{
  const n=c.issues.length
  const label='<span>'+c.name+'</span><span class="'+(n?'attention':'')+'">'+(n?n+(n===1?' flag':' flags'):c.checked?'No flags':'None found')+'</span>'
  if(!n)return '<div class="compactRow">'+label+'</div>'
- return '<details><summary class="compactRow">'+label+'<b>+</b></summary><p>'+c.fix+'</p><div class="designEvidence">'+c.issues.map(x=>'<p>'+esc(x.reason)+'<small>'+esc(x.page)+' · '+esc(x.element)+'</small></p>').join('')+'</div></details>'
+ return '<details><summary class="compactRow">'+label+'<b>+</b></summary><p>'+c.fix+'</p><div class="designEvidence">'+groupedEvidence(c.issues)+'</div></details>'
  }).join('')+'</section>'
 }
