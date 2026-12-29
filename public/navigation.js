@@ -1,5 +1,5 @@
 // Extract static link choices without executing imported page scripts.
-function navigationTest(root,pages,initialTask){
+function navigationTest(root,pages,initialTask,demo){
  const find=s=>root.querySelector(s)
  const url=(s,b)=>{try{const u=new URL(s,b);u.hash='';return u.protocol==='https:'&&!u.username&&!u.password?u.href:''}catch{return ''}}
  const start=url(pages[0].url)
@@ -21,11 +21,23 @@ function navigationTest(root,pages,initialTask){
  })
  const links=graph[0].links
  const targets=pages.slice(1).filter(p=>url(p.url)&&url(p.url)!==start&&new URL(p.url).origin===new URL(start).origin)
- root.innerHTML='<h3>01 · Define the task</h3>'
+ root.innerHTML='<h3>Agent navigation study</h3>'
  if(!targets.length||graph.some(p=>p.links.length>80)){
  root.innerHTML+='<p>'+(!targets.length?'This test needs a second scanned page on the same site.':'This page exceeds the 80-link test limit. No links were silently removed.')+'</p>'
  return
  }
+ const panel=document.createElement('div'),custom=document.createElement('details')
+ custom.className='advancedAX'
+ custom.innerHTML='<summary>Optional · Run a custom task</summary><div></div>'
+ root.append(panel,custom)
+ root=custom.lastElementChild
+ const summaries=pages.map(p=>{
+ const d=parse(p.raw)
+ d.querySelectorAll('script,style,noscript,nav,footer,header,template').forEach(el=>el.remove())
+ return [d.querySelector('meta[name=description]')?.content,(d.querySelector('main')||d.body).textContent].join(' ').replace(/\s+/g,' ').trim().slice(0,600)
+ })
+ if(!demo)automaticStudy(panel,graph,summaries)
+ else panel.innerHTML='<p>Sample site · Open the custom task below to test a destination.</p>'
  const suggested=targets.map(p=>{
  const path=new URL(p.url).pathname.split('/').filter(Boolean).pop()||''
  const presets={
@@ -133,4 +145,123 @@ function navigationTest(root,pages,initialTask){
  finally{field.disabled=button.disabled=false;lock(false)}
  }
  }
+}
+
+function automaticStudy(panel,graph,summaries){
+ const q=s=>panel.querySelector(s)
+ const reasons={reached:'Reached the expected page',loop:'Returned to a previous page','dead-end':'No links to follow','no-choice':'No useful link found',outside:'Outside the scan · inconclusive',limit:'Stopped after four links',unavailable:'Agent unavailable · no score'}
+ const inconclusive=r=>['outside','unavailable'].includes(r.outcome)
+ const reached=r=>r.outcome==='reached'
+ const count=rs=>rs.filter(reached).length
+ panel.innerHTML='<section class="focusAX"><div role="status" id="studyStatus">Finding customer tasks…</div><p class="fineAX">Each Agent follows up to four links in scanned HTML. A match means it found the expected URL. Forms, sign-in and live transactions are outside this test.</p><div id="studyTasks"></div></section><div id="proposals"></div><div id="studyFinal" aria-live="polite"></div>'
+ const status=q('#studyStatus'),tasks=q('#studyTasks'),proposals=q('#proposals'),final=q('#studyFinal')
+ let tests,baseline,planningTokens
+ const card=(i,side)=>q('#'+side+i)
+ async function run(menu,side){
+ const isFirst=side==='original',rows=[]
+ status.textContent=isFirst?'Finding likely customer tasks…':'Fresh Agents are testing the same tasks…'
+ const res=await fetch('/api/agents',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(160000),body:JSON.stringify({mode:'study',graph:menu,...(isFirst?{summaries}:{tests})})})
+ if(!res.ok)throw Error((await res.json()).error||'Could not run the study.')
+ const reader=res.body.pipeThrough(new TextDecoderStream()).getReader()
+ let buffer=''
+ while(true){
+ const chunk=await reader.read()
+ if(chunk.done)throw Error('The connection ended before all results arrived.')
+ buffer+=chunk.value
+ const lines=buffer.split('\n');buffer=lines.pop()
+ for(const line of lines){
+ if(!line.trim())continue
+ const e=JSON.parse(line)
+ if(e.error)throw Error(e.error)
+ if(e.step==='planning')continue
+ if(e.step==='plan'){
+ if(isFirst){
+ tests=e.tests;planningTokens=e.planningTokens
+ tasks.innerHTML=tests.map((t,i)=>'<article class="recAX"><small>Agent '+(i+1)+'</small><h3>'+esc(t.task)+'</h3><small>Expected page · '+esc(t.target)+'</small><div class="sourcePair"><div><small>Original</small><div id="original'+i+'"></div></div><div><small>AX preview</small><div id="preview'+i+'">Awaiting review</div></div></div></article>').join('')
+ }
+ tests.forEach((_,i)=>{rows.push({clicks:0,events:[]});card(i,side).innerHTML='<div></div><p>Starting…</p>'})
+ status.textContent=isFirst?'Testing original routes…':'Testing preview routes…'
+ continue
+ }
+ if(e.step==='complete'){
+ if(!tests||rows.length!==tests.length||rows.some(r=>!r.outcome))throw Error('Incomplete results.')
+ return {model:e.model,rows}
+ }
+ const row=rows[e.i],box=card(e.i,side)
+ row.events.push(e)
+ if(e.step==='looking')box.lastElementChild.textContent='Choosing from '+e.count+' links on '+e.page
+ if(e.step==='decision'&&e.link){
+ const step=document.createElement('p')
+ step.textContent=++row.clicks+' · '+(e.link.label||'Unlabelled link')+' → '+e.link.href
+ box.firstElementChild.append(step)
+ }
+ if(e.step==='result'){
+ row.outcome=e.outcome
+ box.lastElementChild.textContent=reasons[e.outcome]+' · '+row.clicks+(row.clicks===1?' click':' clicks')
+ box.lastElementChild.style.color=reached(row)?'#87e5ce':'#ffc18d'
+ }
+ }
+ }
+ }
+ function download(data){
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
+ a.download='AX-study.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+ }
+ function summary(rows){
+ const unknown=rows.filter(inconclusive).length
+ return count(rows)+' of '+rows.length+' target pages reached'+(unknown?' · '+unknown+' inconclusive':'')
+ }
+ function review(){
+ const rows=baseline.rows,links=graph[0].links
+ if(!rows.length){status.textContent='No clear customer task found. Try a more specific starting page or use a custom task.';return}
+ status.textContent=summary(rows)
+ const changes=tests.map((t,i)=>{
+ const prior=links.find(l=>l.href===t.target)
+ if(rows[i].outcome==='unavailable'||links.some(l=>l.href===t.target&&l.label===t.label))return null
+ return {i,prior,link:{label:t.label,href:t.target},optional:inconclusive(rows[i])||reached(rows[i])&&rows[i].clicks===1}
+ }).filter(Boolean)
+ const fixes=changes.filter(c=>!c.optional)
+ const data={scope:'Scanned HTML navigation',graph,tests,planningTokens,baseline}
+ proposals.innerHTML='<h3>'+(fixes.length?'Review suggested changes':rows.every(reached)?'All target pages reached':'Review the routes')+'</h3><p>'+(fixes.length?'Approve the selected changes to test a private preview. All original tasks run again.':rows.every(r=>reached(r)&&r.clicks===1)?'Every route already takes one click. Keep the current links.':'No automatic change recommended. Check the expected pages and any incomplete runs.')+'</p><button class="secondary" id="baselineDownload">Download original results</button>'
+ q('#baselineDownload').onclick=()=>download(data)
+ if(!changes.length)return
+ function item(c){
+ return '<article class="recAX"><label><input style="width:auto" type="checkbox" data-change="'+c.i+'" '+(c.optional?'':'checked')+'> '+esc(tests[c.i].task)+'</label><p>'+ (c.prior?'Rename “'+esc(c.prior.label||c.prior.href)+'”':'Add a direct link')+' → <strong>'+esc(c.link.label)+'</strong></p><small>'+esc(c.link.href)+'</small></article>'
+ }
+ const other=changes.filter(c=>c.optional)
+ proposals.insertAdjacentHTML('beforeend',fixes.map(item).join('')+(other.length?'<details class="advancedAX"><summary>Optional link experiments · '+other.length+'</summary>'+other.map(item).join('')+'</details>':'')+'<div class="row"><button id="approveStudy" class="primary">Approve &amp; retest →</button><small>Preview only · up to '+tests.length*4+' Agent calls. Charges may apply.</small></div>')
+ const button=q('#approveStudy'),boxes=[...proposals.querySelectorAll('[data-change]')]
+ const selected=()=>changes.filter(c=>q('[data-change="'+c.i+'"]').checked)
+ const update=()=>{button.disabled=!selected().length;final.innerHTML='';status.textContent=summary(rows);tests.forEach((_,i)=>card(i,'preview').textContent='Awaiting review')}
+ boxes.forEach(b=>b.onchange=update);update()
+ button.onclick=async()=>{
+ const approved=selected()
+ const revised=links.map(l=>approved.find(c=>c.prior===l)?.link||l)
+ revised.unshift(...approved.filter(c=>!c.prior).map(c=>c.link))
+ const menu=[{...graph[0],links:revised},...graph.slice(1)]
+ button.disabled=true;boxes.forEach(b=>b.disabled=true)
+ final.innerHTML='';panel.scrollIntoView({block:'start'})
+ try{
+ const after=await run(menu,'preview')
+ const lost=rows.some((r,i)=>reached(r)&&!reached(after.rows[i]))
+ const incomplete=rows.concat(after.rows).some(inconclusive)||baseline.model!==after.model
+ const longer=rows.some((r,i)=>reached(r)&&after.rows[i].clicks>r.clicks)
+ const gain=count(after.rows)>count(rows)
+ const shorter=rows.some((r,i)=>reached(r)&&after.rows[i].clicks<r.clicks)
+ const verdict=incomplete?'Inconclusive · review the routes':lost?'Previously successful route lost · keep original':longer?'Longer route detected · review before use':gain?'More targets reached in this trial':shorter?'Shorter route in this trial':'No improvement shown'
+ status.textContent='Original '+count(rows)+'/'+rows.length+' → Preview '+count(after.rows)+'/'+rows.length+' · '+verdict
+ const html=approved.map(c=>'<a href="'+esc(c.link.href)+'">'+esc(c.link.label)+'</a>').join('\n')
+ final.innerHTML='<section class="focusAX"><h3>'+verdict+'</h3><p>'+summary(after.rows)+'. One run per task and version. Your website is unchanged.</p><details><summary>Inspect preview links</summary><pre style="white-space:pre-wrap">'+esc(html)+'</pre></details><button class="secondary">Download comparison</button></section>'
+ final.querySelector('button').onclick=()=>download({...data,approved,after,verdict,html})
+ }catch(err){status.textContent='Retest incomplete · '+err.message}
+ finally{button.disabled=false;boxes.forEach(b=>b.disabled=false)}
+ }
+ }
+ async function start(){
+ tasks.innerHTML='';final.innerHTML='';proposals.innerHTML=''
+ try{baseline=await run(graph,'original');review()}
+ catch(err){status.textContent=err.message;final.innerHTML='<button class="secondary">Retry study</button>';final.firstChild.onclick=start}
+ }
+ start()
 }

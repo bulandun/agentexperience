@@ -1,4 +1,4 @@
-import {journey,validJourney} from '../lib/journey.mjs'
+import {journey,validJourney,study,validStudy} from '../lib/journey.mjs'
 import {streamOutput} from '../lib/live.mjs'
 import {guide,validTasks} from '../lib/guide.mjs'
 import {customer} from '../lib/customer.mjs'
@@ -41,13 +41,13 @@ export async function POST(req){
  }
  const invalidRecords=revised=>!Array.isArray(revised)||!revised.length||revised.length>60||JSON.stringify(revised).length>55000||new Set(revised.map(r=>r?.id)).size!==revised.length||revised.some(r=>!r||typeof r.id!=='string'||!r.id||typeof r.source!=='string'||typeof r.text!=='string'||!r.text.trim()||r.text.length>1000||typeof r.topic!=='string')
  const body=await req.json()
- if(body.mode==='journey'){
- if(!validJourney(body))return json({error:'Check the task and destination. This test supports up to six scanned pages and 80 links per page.'},400)
+ if(body.mode==='journey'||body.mode==='study'){
+ if(!(body.mode==='study'?validStudy(body):validJourney(body)))return json({error:'Check the task and destination. This test supports up to six scanned pages and 80 links per page.'},400)
  const enc=new TextEncoder()
  return new Response(new ReadableStream({async start(controller){
  const emit=x=>controller.enqueue(enc.encode(JSON.stringify(x)+'\n'))
  try{
- const outcome=await journey(body,ask,emit)
+ const outcome=body.mode==='study'?await study(body,ask,emit):await journey(body,ask,emit)
  emit({step:'complete',outcome,model})
  }catch(e){emit({error:failure(e)})}finally{controller.close()}
  }}),{headers:{'Content-Type':'application/x-ndjson','Cache-Control':'no-store'}})

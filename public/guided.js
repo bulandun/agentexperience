@@ -13,7 +13,7 @@ function guidedWebsite(pages,demo,task){
  optional.className='advancedAX'
  optional.innerHTML='<summary>Optional · Test content and citations</summary>'
  main.before(navTest,optional);optional.append(main)
- navigationTest(navTest,pages,task)
+ navigationTest(navTest,pages,task,demo)
  const pagesData=pages.map(p=>{let size=0;return {url:p.url,items:axSnapshot(p,'raw').items.slice(0,65).filter(x=>(size+=JSON.stringify(x).length)<8000)}})
  const topics=['Purpose','Offer','Pricing','Getting started','Using the service']
  const advice=['Describe what you do and who you help.','Describe a specific product or service and its benefits.','Publish a price, billing period or the conditions of a free offer.','Add a clearly labelled way to register, book or enquire.','Show the steps for completing this task.']
