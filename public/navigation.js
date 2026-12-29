@@ -22,17 +22,27 @@ function navigationTest(root,pages){
  return
  }
  const suggested=targets.map(p=>{
- const d=parse(p.raw)
- return {href:url(p.url),label:clean(d.querySelector('h1')?.textContent||d.title||new URL(p.url).pathname)}
+ const path=new URL(p.url).pathname.split('/').filter(Boolean).pop()||''
+ const presets={
+ terms:['Terms of service','Where can I check the rules for using this service?'],
+ privacy:['Privacy policy','How is my personal data handled?'],
+ about:['About us','Who is behind this service?'],
+ pricing:['Plans and pricing','How much does this service cost?'],
+ contact:['Contact us','How can I get in touch?'],
+ register:['Create an account','I am new here. Where can I join?'],
+ signup:['Sign up','How can I create my first account?']
+ }
+ const [title,goal]=presets[path.toLowerCase().replace(/[-_]/g,'')]||[path.replace(/[-_]+/g,' '),'']
+ return {href:url(p.url),label:clean(title),goal}
  })
  const rank=x=>/register|sign.?up|create.account/i.test(x.href)?0:/pricing|plans|contact|book/i.test(x.href)?1:2
  suggested.sort((a,b)=>rank(a)-rank(b))
- root.innerHTML+='<p>Compare the first click from two independent Agent runs. AX adds one link to a copy of the starting menu. Both runs keep all extracted links.</p><form><label>Expected page · only used for scoring<select name="destination">'+suggested.map((x,i)=>'<option value="'+i+'">'+esc(x.href)+'</option>').join('')+'</select></label><div class="tools"><label style="flex:1">Customer goal<input required maxlength="160" name="goal"></label><label style="flex:1">Proposed link text<input required maxlength="120" name="label"></label></div><p class="fineAX">Starting page · '+esc(start)+' · '+links.length+' distinct link and label pairs. This tests navigation in a static browser copy. It cannot check live forms, login or JavaScript controls.</p><div class="row"><button class="primary">Test both versions</button><small>Two Agent calls · charges may apply</small></div></form><div class="navResult" aria-live="polite"></div>'
+ root.innerHTML+='<p>Compare the first click from two independent Agent runs. AX adds one link to a copy of the starting menu. Both runs keep the same extracted links. Write the goal in customer language and check the selected page before running.</p><form><label>Expected page · only used for scoring<select name="destination">'+suggested.map((x,i)=>'<option value="'+i+'">'+esc(x.href)+'</option>').join('')+'</select></label><div class="tools"><label style="flex:1">Customer goal<input required maxlength="160" name="goal" placeholder="What is the customer trying to do?"></label><label style="flex:1">Proposed link text<input required maxlength="120" name="label"></label></div><p class="fineAX">Starting page · '+esc(start)+' · '+links.length+' distinct link and label pairs. This tests navigation in a static browser copy. It cannot check live forms, login or JavaScript controls.</p><div class="row"><button class="primary">Test both versions</button><small>Two Agent calls · charges may apply</small></div></form><div class="navResult" aria-live="polite"></div>'
  const form=find('form'),{goal,label,destination}=form.elements,out=find('.navResult')
  function reset(){
  const t=suggested[+destination.value]
  label.value=t.label
- goal.value='Find the page for '+t.label
+ goal.value=t.goal
  out.innerHTML=''
  }
  destination.onchange=reset;reset()
