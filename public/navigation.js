@@ -84,7 +84,7 @@ function navigationTest(root,pages,initialTask){
  if((here===target)!==(e.outcome==='reached'))throw Error('Destination mismatch.')
  const tokens=events.filter(x=>x.step==='decision').reduce((n,x)=>n===null||x.tokens==null?null:n+x.tokens,0)
  box.lastElementChild.textContent=reasons[e.outcome]
- box.insertAdjacentHTML('beforeend','<strong>'+clicks+' clicks · '+(tokens??'Unknown')+' tokens · '+((Date.now()-now)/1000).toFixed(1)+' s</strong>')
+ box.insertAdjacentHTML('beforeend','<strong>'+clicks+(clicks===1?' click · ':' clicks · ')+(tokens??'Unknown')+' tokens · '+((Date.now()-now)/1000).toFixed(1)+' s</strong>')
  return {model:e.model,outcome:e.outcome,clicks,tokens,events}
  }
  }
