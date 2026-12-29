@@ -1,3 +1,4 @@
+import {guide,validTasks} from '../lib/guide.mjs'
 import {customer} from '../lib/customer.mjs'
 import {trial} from '../lib/trial.mjs'
 import {compact,unique,verify} from "../lib/indexer.mjs"
@@ -16,19 +17,19 @@ export async function POST(req){
  const denied=guard(req,3);if(denied)return denied
  if(!process.env.GEMINI_API_KEY)return json({error:'GEMINI_API_KEY is not configured on this deployment.'},503)
  try{
- const validate=async data=>{
- const run=await ask('Answer the five questions in order using only the provided excerpts. Use the strongest supporting ID for each answer. Explain a concrete user action if the site describes one. A registration button is evidence of an entry point only. A currency or billing policy alone does not establish a price. For pricing quote the exact amount and currency or explicit free offer, preserving limits. Use null for unsupported answers. Return {"answers":[{"answer":"one sentence","id":"source id"}]} with exactly five items.',{questions:tasks,data})
+ const validate=async (data,questions=tasks)=>{
+ const run=await ask('Answer the five questions in order using only the provided excerpts. Use the strongest supporting ID for each answer. Explain a concrete user action if the site describes one. A registration button is evidence of an entry point only. A currency or billing policy alone does not establish a price. For pricing quote the exact amount and currency or explicit free offer, preserving limits. Use null for unsupported answers. Return {"answers":[{"answer":"one sentence","id":"source id"}]} with exactly five items.',{questions,data})
  return {ms:run.ms,tokens:run.tokens,inputTokens:run.inputTokens,answers:verify(run.value.answers,data)}
  }
  const body=await req.json()
- if(body.live===true&&(body.mode==='trial'||body.mode==='analysis'||body.mode==='customer')){
+ if(body.live===true&&(body.mode==='baseline'||body.mode==='optimise'||body.mode==='trial'||body.mode==='analysis'||body.mode==='customer')){
    const encoder=new TextEncoder()
    let closed=false
    const stream=new ReadableStream({
     async start(controller){
      const send=event=>{if(!closed)controller.enqueue(encoder.encode(JSON.stringify(event)+'\n'))}
      try{
-      const result=body.mode==='customer'?await customer(body,ask,send):body.mode==='analysis'?await analyse(body.pages,send):await trial(body,ask,send)
+      const result=['baseline','optimise'].includes(body.mode)?await guide(body,ask,validate,send):body.mode==='customer'?await customer(body,ask,send):body.mode==='analysis'?await analyse(body.pages,send):await trial(body,ask,send)
       send({step:'complete',model,...result})
      }catch(e){
       send({error:e.message?.startsWith('Gemini returned')?e.message:'Gemini could not finish this run. Please retry.'})
@@ -45,7 +46,8 @@ export async function POST(req){
  const {pages,revised}=body
  if(revised!==undefined){
   if(!Array.isArray(revised)||!revised.length||revised.length>60||JSON.stringify(revised).length>55000||new Set(revised.map(r=>r?.id)).size!==revised.length||revised.some(r=>!r||typeof r.id!=='string'||!r.id||typeof r.source!=='string'||typeof r.text!=='string'||!r.text.trim()||r.text.length>1000||typeof r.topic!=='string'))return json({error:'Supply between 1 and 60 valid records, up to 55,000 characters.'},400)
-  return json({model,tasks,after:await validate(revised)})
+  const questions=validTasks(body.tasks)?body.tasks:tasks
+  return json({model,tasks:questions,after:await validate(revised,questions)})
  }
  const result=await analyse(pages,()=>{})
  return json(result,result.status||200)

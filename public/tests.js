@@ -65,9 +65,9 @@ async function axRun(index,pages,ai){
  }finally{session?.destroy()}
  return result
 }
-function mountTests(pages,demo){
- const panel=document.createElement('section');panel.id='bench'
- $('#back').parentElement.querySelector('p.muted').after(panel)
+function mountTests(pages,demo,guideResult){
+ const panel=document.createElement('section');panel.id='bench';panel.guideResult=guideResult
+ $('#advancedTools').prepend(panel)
  panel.innerHTML='<div class="row"><div><h2>Agent tests</h2><p>Compare five tasks across the original and proposed pages.</p></div><div class="tools"><select aria-label="Test engine" id="engine"><option value="local">Local retrieval</option><option value="ai" disabled>Checking browser AI…</option></select><button class="primary" id="runTests">Run comparison</button></div></div><small id="engineNote"></small><p role="status"></p><div id="tests"></div>'
  let engine=$('#engine'),btn=$('#runTests'),status=panel.querySelector('[role=status]'),area=$('#tests'),results=[],model='Local retrieval'
  function note(){$('#engineNote').textContent=engine.value==='ai'?'Uses the browser’s language model on extracted evidence. No account actions are taken.':'Ranks matching passages using task-specific keywords. No language model or live actions.'}
@@ -176,7 +176,7 @@ async function geminiPanel(panel,pages,local){
  display({count:scanCount},'Agent activity')
  const run=async cached=>{
  if(out.children.length&&!confirm('Replace this index and run Gemini again?'))return
- const install=panel.parentElement.querySelector('#install');install.hidden=true
+ const install=$('#install');install.hidden=true
  version++
  btn.disabled=true;btn.textContent='Running…';out.innerHTML='';status.textContent='Preparing the comparison…'
  if(!cached){
@@ -198,6 +198,7 @@ async function geminiPanel(panel,pages,local){
  }catch(e){monitor.innerHTML='';status.textContent=e.message}finally{clearInterval(clock);btn.disabled=false;btn.textContent='Run agents again'}
  }
  btn.onclick=()=>run(null)
+ if(panel.guideResult){run(panel.guideResult);return}
  try{const prior=JSON.parse(sessionStorage.getItem(cacheKey));if(prior?.fingerprint===fingerprint&&panel.isConnected)run(prior.report)}catch{}
 }
 
@@ -328,7 +329,7 @@ function reviewIndex(report,pages,box,out,install,rerun,key,fingerprint){
  if(busy)return
  busy=true;rerun.disabled=true;feedback='Testing five questions against your revised index…';render()
  try{
- const r=await fetch('/api/agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revised:report.records})})
+ const r=await fetch('/api/agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revised:report.records,tasks:report.tasks})})
  const result=await r.json()
  if(!r.ok)throw Error(result.error)
  if(JSON.stringify(result.tasks)!==JSON.stringify(report.tasks)||result.model!==report.model)throw Error('The test model or questions changed. Start a fresh scan.')

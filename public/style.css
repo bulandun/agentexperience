@@ -101,3 +101,45 @@
 .owner [role=alert]{color:#ffc298}
 #next .mutelink{color:#ccb7ff}
 @media(max-width:800px){.ownerCards,.salesFields{grid-template-columns:repeat(2,minmax(0,1fr))}.ownerCards button{padding:13px}.ownerFields,.rival{grid-template-columns:1fr}.ownerTop button{max-width:100%}.pillars{font-size:12px;gap:6px}.ownerContent{padding:6px 12px}}
+
+.landing .intro{padding-top:clamp(118px,18vh,195px)}
+.landing .wave{height:clamp(155px,23vh,250px)}
+.intro>p{max-width:610px}
+#quickAX{max-width:690px;margin:28px auto 0}
+#quickAX .urlbar{display:flex;gap:8px;border:1px solid #534871;background:#181721;border-radius:17px;padding:7px}
+#quickAX input{border:0;background:transparent;min-width:0;flex:1}
+#quickAX button{white-space:nowrap}
+#quickAX small,.focusAX small{display:block;margin:10px 0;font-size:13px}
+.landing .choices{grid-template-columns:repeat(2,minmax(0,1fr));max-width:760px;margin-top:26px}
+.landing .choice{padding:20px}
+.landing .choice h2{margin:12px 0 6px}
+.landing .recent{max-width:760px}
+.guided,.advancedAX{max-width:960px;margin:24px auto}
+.pathAX,.scoreAX{display:flex;gap:12px}
+.pathAX span{flex:1;border-top:3px solid #363645;padding:10px 0;color:#9999af;font-size:15px}
+.pathAX .now{border-color:#bda5ff;color:#d5c5ff}
+.pathAX .past{border-color:#64dac8;color:#82e2ce}
+.focusAX{--tone:#bfa9ff;padding:clamp(17px,3vw,34px);background:linear-gradient(120deg,#211e31,#13151f);border:1px solid #463e60;border-radius:18px;margin:12px 0 25px}
+.focusAX h2{font-size:clamp(22px,3vw,32px);letter-spacing:-.04em;line-height:1.2}
+.focusAX p,.fineAX{color:#bdbccc;margin:12px 0 18px}
+.focusAX li{margin:7px 0;color:#d7d6e0}
+.focusAX ul{padding-left:20px;margin-bottom:22px}
+.scoreAX>div{flex:1;background:#101119;border-radius:12px;padding:15px;color:#bebacd;min-width:0}
+.scoreAX{margin-bottom:18px}
+.scoreAX strong{display:block;color:#c5afff;font-size:28px}
+.scoreAX div+div strong,.questionAX .ok{color:#82e2ce}
+.questionAX .gap{color:#ffbb89}
+.questionAX{border-bottom:1px solid #2e303c;padding:14px 0;overflow-wrap:anywhere}
+.questionAX summary,.advancedAX>summary{cursor:pointer}
+.questionAX summary{display:flex;align-items:center;gap:14px}
+.questionAX summary:before{content:'+';color:#cbbaff}
+.questionAX[open] summary:before{content:'−'}
+.questionAX b{margin-left:auto;white-space:nowrap;font-size:13px}
+.questionAX .benchGrid{margin-top:15px}
+.questionAX blockquote{margin:12px 0;padding-left:12px;border-left:2px solid #ac98e6;color:#bcbdc8}
+.fineAX,.questionAX small{font-size:13px}
+.advancedAX>summary{color:#bfb0ed;margin:14px 0}
+.checkingAX{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid #ffffff13}
+.checkingAX:before{content:'';width:7px;height:7px;border-radius:50%;background:#9fe7d8;flex:none;animation:axPulse .75s infinite alternate}
+@media(max-width:660px){.landing .choices{grid-template-columns:1fr}#quickAX .urlbar{flex-direction:column}#quickAX input{flex:auto}.pathAX span{font-size:13px}.questionAX summary{font-size:14px;gap:7px}.focusAX .tools{flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){.checkingAX:before,.guided .axSignal:after{animation:none}}

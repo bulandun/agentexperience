@@ -1,0 +1,15 @@
+import {guide} from './lib/guide.mjs'
+import assert from 'node:assert/strict'
+const pages=[{url:'https://example.org',items:[{type:'H1',s:'Nursery'},{type:'P',s:'Explore our selection of native plants for sale.'},{type:'P',s:'Explore our selection of native plants for sale.'}]}]
+const questions=['Who?','What?','Cost?','Register?','What can I do?']
+const events=[],inputs=[]
+const send=e=>events.push(e.step),validate=async(rows,tasks)=>{inputs.push(rows);assert.deepEqual(tasks,questions);return {answers:tasks.map(()=>null)}}
+const ask=async()=>({value:{questions,selections:[{topic:'identity',id:'0-0'},{topic:'identity',id:'invalid'}]}})
+const original=await guide({mode:'baseline',pages},ask,validate,send)
+const result=await guide({...original,mode:'optimise',pages},ask,validate,send)
+assert.deepEqual(events,['planning','original','index'])
+assert.equal(inputs[0].length,3)
+assert.equal(inputs[1].length,2)
+assert.deepEqual(inputs[1],result.records)
+assert.ok((await guide({mode:'optimise',pages,tasks:[],selections:[]},ask,validate,send)).error)
+console.log('Guided comparison checks passed')
