@@ -1,6 +1,6 @@
 // Preview only. Construct an inert document with no live navigation, script execution or form submission.
 function mountLens(host,pages,assets){
- host.innerHTML='<div class="lensHeader"><div class="lensMode"><button aria-pressed="true">Human view</button><button aria-pressed="false">Agent view</button></div><select aria-label="Inspect page">'+pages.map((p,i)=>'<option value="'+i+'">'+esc(new URL(p.url).pathname)+'</option>').join('')+'</select></div><div class="lensGrid"><div class="lensStage"><iframe sandbox="allow-same-origin" tabindex="-1" title="Isolated website snapshot" referrerpolicy="no-referrer"></iframe><div class="lensMap" hidden></div></div><aside><div class="lensTitle"><i></i><strong>Agent activity</strong></div><div class="lensFeed" aria-live="polite"></div></aside></div><div class="lensFoot"><span>Static page copy · Some assets may be missing</span><button class="mutelink" hidden>Follow live</button></div>'
+ host.innerHTML='<div class="lensHeader"><div class="lensMode"><button aria-pressed="true">Human view</button><button aria-pressed="false">Agent view</button></div><select aria-label="Inspect page">'+pages.map((p,i)=>'<option value="'+i+'">'+esc(new URL(p.url).pathname)+'</option>').join('')+'</select></div><div class="lensGrid"><div class="lensStage"><iframe sandbox="allow-same-origin" tabindex="-1" title="Isolated website snapshot" referrerpolicy="no-referrer"></iframe><div class="lensMap" hidden></div></div><aside><div class="lensTitle"><i></i><strong>Agent activity</strong></div><div class="lensFeed" aria-live="polite"></div></aside></div><div class="lensResult" hidden></div><div class="lensFoot"><span>Static page copy · Some assets may be missing</span><button class="mutelink" hidden>Follow live</button></div>'
  const q=s=>host.querySelector(s),frame=q('iframe'),map=q('.lensMap'),feed=q('.lensFeed'),picker=q('select'),follow=q('.lensFoot button')
  const buttons=host.querySelectorAll('.lensMode button')
  const models=new Map(),changes=new Map()
@@ -59,9 +59,16 @@ function mountLens(host,pages,assets){
  else{const a=doc.createElement('a');a.textContent=label;a.setAttribute('data-ax-node',j);a.href='#';a.style.cssText='display:block;padding:12px;background:white;color:black';doc.body.prepend(a)}
  }
  const chosen=doc.querySelector('[data-ax-node="'+index+'"]')
- if(chosen){chosen.setAttribute('data-picked','');doc.documentElement.scrollTop=chosen.getBoundingClientRect().top+doc.documentElement.scrollTop-doc.documentElement.clientHeight/2}
+ if(chosen){chosen.setAttribute('data-picked','');const centre=()=>{if(!chosen.isConnected)return
+ for(let p=chosen.parentElement;p;p=p.parentElement){
+ if(p.scrollHeight<=p.clientHeight)continue
+ const top=p===doc.documentElement?0:p.getBoundingClientRect().top
+ p.scrollTop+=chosen.getBoundingClientRect().top-top-(p.clientHeight-chosen.offsetHeight)/2
+ }}
+ centre();requestAnimationFrame(centre)
+ doc.querySelectorAll('img').forEach(img=>img.addEventListener('load',centre,{once:true}))}
  else doc.documentElement.scrollTop=0
- const heading=clean(d.querySelector('h1,h2')?.textContent||page.name)
+ const heading=clean(Array.from(d.querySelector('h1,h2')?.childNodes||[],n=>n.textContent).join(' ')||page.name)
  map.innerHTML='<small>PAGE HEADING</small><strong>'+esc(heading||'No heading')+'</strong><small>INTERACTIVE ELEMENTS · '+items.length+'</small>'+items.map((x,j)=>x.added&&!after?'':'<button data-node="'+j+'" '+(j===index?'aria-current="true"':'')+'><span>'+x.role+'</span><b>'+esc(updated?.get(j)||x.label||'No label')+'</b><em>'+esc(x.href?x.href.replace(new URL(page.url).origin,''):x.kind)+'</em></button>').join('')
  map.querySelectorAll('button').forEach(b=>b.onclick=()=>{pause();setMode(false);paint(i,+b.dataset.node)})
  const selected=map.querySelector('[aria-current]')
@@ -74,9 +81,10 @@ function mountLens(host,pages,assets){
  if(doc)paint(current,active)
  }
  buttons.forEach((b,i)=>b.onclick=()=>setMode(i===1))
- function pause(){automatic=false;follow.hidden=false}
+ function pause(){automatic=false;follow.hidden=host.classList.contains('finished')}
  picker.onchange=()=>{pause();paint(+picker.value)}
  follow.onclick=()=>{automatic=true;follow.hidden=true;if(last)paint(...last)}
+ setMode(true)
  const ready=new Promise(resolve=>{
  const deadline=setTimeout(resolve,6000)
  frame.onload=()=>{
@@ -99,7 +107,7 @@ function mountLens(host,pages,assets){
  row.innerHTML='<small>'+esc(title)+'</small><span>'+esc(msg)+'</span>'
  row.disabled=!where
  if(where){last=where;row.onclick=()=>{pause();paint(...where)};if(automatic&&(current!==where[0]||active!==where[1]||preview!==where[2]))paint(...where)}
- feed.prepend(row)
+ feed.prepend(row);if(automatic)feed.scrollTop=0
  }
  log('Page captured',pages.length+' pages · '+model(0).items.length+' controls on the start page',[0,-1,false])
  async function action(){
@@ -163,5 +171,19 @@ function mountLens(host,pages,assets){
  if(side==='preview'&&j>=0){if(!changes.has(i))changes.set(i,new Map());changes.get(i).set(j,event.link.label)}
  log((side==='preview'?'Preview':'Agent')+' '+(event.i+1),(event.link.label||'Unlabelled')+' → '+new URL(event.link.href).pathname,j>=0?[i,j,side==='preview']:null)
  }
- return {route,begin,action:action().catch(()=>{log('Interaction check','Unavailable · no result');return {status:'unavailable'}}),finish(){q('.lensTitle strong').textContent='Activity log';host.classList.add('finished')}}
+ const result=action().catch(()=>{log('Interaction check','Unavailable · no result');return {status:'unavailable'}}).then(r=>{
+ const box=q('.lensResult')
+ if(r.title){
+ box.hidden=false
+ box.innerHTML='<strong>'+esc(r.title)+'</strong><span>'+esc(r.status)+'</span>'
+ if(Number.isInteger(r.choice)){
+ const inspect=document.createElement('button')
+ inspect.textContent='Show on page →'
+ inspect.onclick=()=>{pause();paint(0,r.choice,false);setMode(false)}
+ box.append(inspect)
+ }
+ }
+ return r
+ })
+ return {route,begin,action:result,finish(){follow.hidden=true;q('.lensTitle strong').textContent='Activity log';host.classList.add('finished')}}
 }

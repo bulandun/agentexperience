@@ -29,3 +29,5 @@
 .lensMap button[aria-current],.lensMap button:hover{background:#153230;color:#86ebd4;border-radius:9px}
 @media(max-width:740px){.lensGrid{display:block}.lensStage{height:265px}.lensGrid aside{max-height:200px}.lensHeader select{max-width:100%}.lensMode button{padding:8px 12px}.lensMap button{grid-template-columns:58px 1fr}.lensMap button em{grid-column:2}.lensTitle{padding:10px 16px}}
 @media(prefers-reduced-motion:reduce){#lens i{animation:none!important}}
+.lensResult:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;padding:13px 16px;background:#20202b;font-size:14px}
+.lensResult span{color:#cccbd9}.lensResult button{color:#c7b3ff;margin-left:auto;font-size:14px}
