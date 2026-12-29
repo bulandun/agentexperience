@@ -142,7 +142,7 @@ function guidedWebsite(pages,demo){
  log('Retest complete',count(e.after)+' answers with citations')
  if(result.model!==base.model||JSON.stringify(base.tasks)!==JSON.stringify(result.tasks)||!result.after)throw Error('The Agent configuration changed. Start a fresh analysis.')
  const {suggested,selections,...initial}=base
- report={...initial,originalExcerpts:original,proposedRecords:suggested,retestActivity:events.slice(),after:result.after,records,initialSize:records.length,completedAt:new Date().toISOString(),decisions:choices.map((c,i)=>({topic:topics[i],decision:c.decision,edits:c.rows.filter(r=>r.text!==r.original&&r.text.trim()).map(r=>({from:r.original,to:r.text}))})),priorTests:history.slice()}
+ report={...initial,originalExcerpts:original,proposedRecords:suggested,retestActivity:events.slice(),after:result.after,records,restoredSourceIds:records.filter(r=>base.before.answers.some(a=>a?.evidence.id===r.id&&a.evidence.text===r.text)&&!choices.some(c=>c.decision==='accepted'&&c.rows.some(x=>x.id===r.id&&x.text===r.text))).map(r=>r.id),initialSize:records.length,completedAt:new Date().toISOString(),decisions:choices.map((c,i)=>({topic:topics[i],decision:c.decision,edits:c.rows.filter(r=>r.text!==r.original&&r.text.trim()).map(r=>({from:r.original,to:r.text}))})),priorTests:history.slice()}
  history.push({at:report.completedAt,records,after:report.after})
  if(!main.isConnected)return
  running=false;go(3);return
@@ -224,26 +224,55 @@ function guidedWebsite(pages,demo){
  function download(value,name){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
  }
+ function coverage(after){
+ const rows=base.before.answers.map((a,i)=>{
+ if(!a||after?.answers[i])return ''
+ const src=a.evidence
+ const current=records.find(r=>r.id===src.id)
+ const same=records.some(r=>r.text===src.text&&r.source===src.source)
+ if(same&&!after)return ''
+ const status=same?'Original source included. Review the answer and wording.':current?'Source wording changed':'Source omitted from the preview'
+ return '<article><strong>'+esc(base.tasks[i])+'</strong><p>'+status+'</p><blockquote>'+esc(src.text)+'</blockquote><small>'+esc(src.source)+'</small>'+(same?'':'<div><button class="secondary" data-restore="'+i+'">'+(current?'Replace with original passage':'Add original passage')+'</button></div>')+'</article>'
+ }).join('')
+ return rows?'<section class="workAX"><h3>'+(after?'Review lost answers':'Check original sources before testing')+'</h3><p>These passages supported earlier answers. Review each one before restoring it. The Agent will receive the source text only.</p>'+rows+'</section>':''
+ }
+ function bindRecovery(){
+ main.querySelectorAll('[data-restore]').forEach(button=>button.onclick=()=>{
+ const i=Number(button.dataset.restore)
+ const src=base.before.answers[i].evidence
+ const existing=records.find(r=>r.id===src.id)
+ const restored={...src,topic:existing?.topic||tags[i]}
+ records=existing?records.map(r=>r===existing?restored:r):[...records,restored]
+ report=null;furthest=2
+ advanced.lastElementChild.querySelector('#bench')?.remove()
+ advanced.lastElementChild.querySelector('.owner')?.remove()
+ go(2)
+ })
+ }
  function implement(){
  const drafts=records.filter(r=>r.type==='AX draft').length
  const edits=records.filter(r=>r.type==='Owner statement').length
- draw('<section class="focusAX"><div class="agentTop">'+robot+'<strong>Preview ready</strong></div><h2>'+records.length+' records in your Agent index</h2><p>AX created a separate file so an Agent can retrieve information by topic without reading every page. It contains '+drafts+' AX drafts, '+(records.length-edits-drafts)+' original passages and '+edits+' owner statements. Your website is unchanged.</p><div class="row"><button class="primary" id="verifyGuide">Validate with a fresh Agent →</button><button class="secondary" id="previewFile">Download preview</button></div><small>One Agent call sends the preview and the original questions to Google. Charges may apply.</small></section>'+transformation()+'<h3>What you approved</h3>'+choices.map((c,i)=>'<div class="diffAX"><span>'+topics[i]+'</span><strong>'+(c.decision==='accepted'?c.rows.filter(r=>r.text).length+' included':c.decision==='rejected'?'Rejected':'Skipped')+'</strong></div>').join('')+sources(records,'Inspect exactly what the Agent will read'))
+ draw('<section class="focusAX"><div class="agentTop">'+robot+'<strong>Preview ready</strong></div><h2>'+records.length+' records in your Agent index</h2><p>AX created a separate file so an Agent can retrieve information by topic without reading every page. It contains '+drafts+' AX drafts, '+(records.length-edits-drafts)+' original passages and '+edits+' owner statements. Your website is unchanged.</p>'+coverage()+'<div class="row"><button class="primary" id="verifyGuide">Validate with a fresh Agent →</button><button class="secondary" id="previewFile">Download preview</button></div><small>One Agent call sends the preview and the original questions to Google. Charges may apply.</small></section>'+transformation()+'<h3>What you approved</h3>'+choices.map((c,i)=>'<div class="diffAX"><span>'+topics[i]+'</span><strong>'+(records.filter(r=>groups[i].includes(r.topic)).length+' included')+'</strong></div>').join('')+sources(records,'Inspect exactly what the Agent will read'))
+ bindRecovery()
  q('#previewFile').onclick=()=>download({records},'agent-index.json')
  q('#verifyGuide').onclick=()=>run(true)
  }
  function validate(){
  const a=report.before,b=report.after,lost=a.answers.filter((r,i)=>r&&!b.answers[i]).length,gained=b.answers.filter((r,i)=>r&&!a.answers[i]).length
  const delta=a.tokens>0&&Number.isFinite(b.tokens)?Math.round((1-b.tokens/a.tokens)*1000)/10:null
+ const verdict=lost?(lost>gained?'Fewer questions answered':'Previously cited answers lost'):gained?'More questions answered':'Same citation coverage'
+ const full=Number.isFinite(base.preparationTokens)&&Number.isFinite(b.tokens)?'<p>Preparation and one preview run used '+fmt(base.preparationTokens+b.tokens)+' tokens together. The original answering step used '+fmt(a.tokens)+'.</p>':''
  const metric=(name,r)=>'<div>'+name+'<strong>'+count(r)+' / 5</strong>'+fmt(r.tokens)+' tokens · '+seconds(r.ms)+'</div>'
- draw('<section class="focusAX"><div class="agentTop">'+robot+'<strong>Agent comparison complete</strong></div><h2>'+(lost||gained?gained+' gained · '+lost+' lost':'Same questions answered')+'</h2><p>Both runs used the same model and questions. AX replaced '+base.sourceCount+' page excerpts with '+records.length+' approved records for the second Agent. Your site is unchanged.</p><div class="scoreAX">'+metric('Original',a)+metric('Preview',b)+'</div>'+
+ draw('<section class="focusAX"><div class="agentTop">'+robot+'<strong>Agent comparison complete</strong></div><h2>'+verdict+' · '+gained+' gained · '+lost+' lost'+'</h2>'+(lost?'<p class="gap">Hold off on publishing. Review the lost answers and test again. Token savings alone do not establish an improvement.</p>':'')+'<p>Both runs used the same model and questions. AX replaced '+base.sourceCount+' page excerpts with '+records.length+' approved records for the second Agent. Your site is unchanged.</p><div class="scoreAX">'+metric('Original',a)+metric('Preview',b)+'</div>'+
  (delta!==null?'<p>'+(delta===0?'Similar token usage':Math.abs(delta)+'% '+(delta>0?'fewer':'more')+' tokens for the answering step')+'. Preparation used '+fmt(base.preparationTokens)+' additional tokens.</p>':'')+
- '<div class="row"><button class="primary" id="installGuide">Installation guide</button><button class="secondary" id="proofAX">Download comparison</button><button class="mutelink" id="refine">Refine choices</button></div><small>Nothing has been published. The download includes the model, approved changes and test evidence.</small></section><h3>Compare the answers</h3>'+evidence(b)+tip+transformation()+'<h4>Original test</h4>'+trail(base.analysisActivity)+'<h4>Preview test</h4>'+trail(report.retestActivity)+sources(records,'Validated index'))
+ full+coverage(b)+'<div class="row">'+(lost?'':'<button class="primary" id="installGuide">Installation guide</button>')+'<button class="secondary" id="proofAX">Download comparison</button><button class="mutelink" id="refine">Refine choices</button></div><small>Nothing has been published. The download includes the model, approved changes and test evidence.</small></section><h3>Compare the answers</h3>'+evidence(b)+tip+transformation()+'<h4>Original test</h4>'+trail(base.analysisActivity)+'<h4>Preview test</h4>'+trail(report.retestActivity)+sources(records,'Validated index'))
+ bindRecovery()
  q('#proofAX').onclick=()=>download(report,'AX-comparison.json')
  q('#refine').onclick=()=>go(1)
  const release=document.createElement('div')
  release.innerHTML='<div class="release"><button class="getIndex"></button><button class="steps"></button><span class="state"></span></div>'
  connectIndex(report,pages,release)
- q('#installGuide').onclick=()=>release.querySelector('.steps').click()
+ if(!lost)q('#installGuide').onclick=()=>release.querySelector('.steps').click()
  advanced.firstElementChild.textContent='Advanced · Additional tests, index editor and HTML'
  if(previous!==report.completedAt){
  previous=report.completedAt
