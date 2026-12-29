@@ -28,7 +28,7 @@ function ownerDashboard(panel,pages,demo){
  <details><summary>Compare up to three competitors</summary><p>Paste public offer descriptions. Both agents see the same alternatives. Differences in detail can affect the result.</p>
  ${[1,2,3].map(i=>'<div class="rival"><input aria-label="Competitor '+i+'" placeholder="Competitor '+i+'" maxlength="80"><textarea aria-label="Offer '+i+'" maxlength="2000" placeholder="Public description, pricing or conditions"></textarea></div>').join('')}</details>
  <div class="ownerTop"><button class="primary" disabled>Test customer request</button><small id="next"></small></div>
- <p>Two Gemini calls compare scanned excerpts with the AX index. Only enter public information. Charges may apply.</p></form>
+ <p>Two Agent calls to Google compare scanned excerpts with the AX index. Only enter public information. Charges may apply.</p></form>
  <div id="outcome" aria-live="polite"></div><div id="previous"></div>
  <details id="sales"><summary>Track actual results</summary><p>Enter figures from your analytics for AI referral traffic. The dashboard shows the last period added. Use one goal, currency and attribution method for comparable periods. Saved on this browser only.</p>
  <form id="actuals"><div class="salesFields">${['Period','Visits','Converted visits','Revenue','Currency'].map((s,i)=>'<label>'+s+'<input required '+(i===0?'placeholder="Dec 2026" maxlength="40"':i===4?'value="GBP" pattern="[A-Za-z]{3}"':'type="number" min="0" max="1000000000000" step="'+(i===3?'0.01':'1')+'"')+'></label>').join('')}</div><button class="secondary">Save period</button><p role="alert"></p></form><div id="ledger"></div></details>

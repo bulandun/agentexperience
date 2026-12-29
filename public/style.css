@@ -143,3 +143,35 @@
 .checkingAX:before{content:'';width:7px;height:7px;border-radius:50%;background:#9fe7d8;flex:none;animation:axPulse .75s infinite alternate}
 @media(max-width:660px){.landing .choices{grid-template-columns:1fr}#quickAX .urlbar{flex-direction:column}#quickAX input{flex:auto}.pathAX span{font-size:13px}.questionAX summary{font-size:14px;gap:7px}.focusAX .tools{flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){.checkingAX:before,.guided .axSignal:after{animation:none}}
+
+.flowNav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 22px}
+.flowNav button{display:flex;align-items:center;gap:10px;border-top:2px solid #373747;padding:14px 0;text-align:left;font-size:15px}
+.flowNav button span{font-variant-numeric:tabular-nums;color:#a99fc7}
+.flowNav button[aria-current]{border-color:#b398ff;color:#eee6ff;opacity:1}
+.flowNav button:not(:disabled):hover{border-color:#72dfca}
+.guided{scroll-margin-top:20px}
+.guided h2{letter-spacing:-.04em}
+.guided .row{flex-wrap:wrap;justify-content:flex-start;gap:12px;margin-top:14px}
+.agentTop,.diffAX,.barAX{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.agentTop{margin-bottom:15px;font-size:14px;color:#a5eee0}
+.agentTop span{font-variant-numeric:tabular-nums;margin-left:auto}
+.agentTop svg{color:#c1a8ff}
+.recAX,.inputAX,.diffAX{border:1px solid #353542;background:#16161f;border-radius:13px;margin:10px 0;padding:18px}
+.recAX h3{margin:6px 0;font-size:19px;letter-spacing:-.03em}
+.recAX p,.inputAX p{font-size:15px;color:#cfceda;overflow-wrap:anywhere}
+.recAX p+p{margin-top:6px;color:#acacbf}
+.recAX[data-state=accepted]{border-color:#417d74;background:linear-gradient(120deg,#152625,#15171e)}
+.recAX[data-state=accepted] button[aria-pressed=true]{color:#89ead1;border-color:#4e9989}
+.recAX[data-state=rejected]{border-style:dashed}
+.inputAX summary{cursor:pointer;color:#c6b4ff;font-size:14px}
+.inputAX>div{max-height:300px;overflow:auto}
+.inputAX article{padding:12px 0;border-bottom:1px solid #373744;overflow-wrap:anywhere}
+.recAX .inputAX{padding:9px 12px;background:#111218}
+.diffAX{justify-content:space-between;padding:13px 16px}
+.diffAX strong{color:#c4b0ff;font-size:14px}
+.barAX{position:sticky;bottom:12px;z-index:2;border:1px solid #584d78;border-radius:14px;padding:14px 18px;background:#221e34;box-shadow:0 9px 28px #07070d90}
+.barAX strong{margin-right:auto}
+.barAX .mutelink{color:#cfbbff}
+#editGuide label{display:block;overflow-wrap:anywhere;font-size:13px;color:#c5b9de;margin:16px 0}
+#editGuide textarea{font-size:15px;margin-top:6px;color:white}
+@media(max-width:700px){.flowNav{gap:5px}.flowNav button{font-size:clamp(10px,2.85vw,14px);display:block;padding:8px 0}.flowNav button span{display:block}.barAX{bottom:3px;font-size:13px;gap:7px}.barAX button.primary{width:100%}.recAX{padding:14px}.recAX .row{gap:9px}.recAX button{font-size:13px}.pillars{flex-wrap:wrap}.agentTop{gap:8px}.agentTop span{font-size:12px}}

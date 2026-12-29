@@ -71,7 +71,7 @@ function mountTests(pages,demo,guideResult){
  panel.innerHTML='<div class="row"><div><h2>Agent tests</h2><p>Compare five tasks across the original and proposed pages.</p></div><div class="tools"><select aria-label="Test engine" id="engine"><option value="local">Local retrieval</option><option value="ai" disabled>Checking browser AI…</option></select><button class="primary" id="runTests">Run comparison</button></div></div><small id="engineNote"></small><p role="status"></p><div id="tests"></div>'
  let engine=$('#engine'),btn=$('#runTests'),status=panel.querySelector('[role=status]'),area=$('#tests'),results=[],model='Local retrieval'
  function note(){$('#engineNote').textContent=engine.value==='ai'?'Uses the browser’s language model on extracted evidence. No account actions are taken.':'Ranks matching passages using task-specific keywords. No language model or live actions.'}
- engine.onchange=note;note();const local=document.createElement('details');local.innerHTML='<summary>Additional tests · Local retrieval and browser AI</summary>';local.append(...panel.childNodes);panel.append(local);panel.owner=ownerDashboard(panel,pages,demo);geminiPanel(panel,pages,local)
+ engine.onchange=note;note();const local=document.createElement('details');local.innerHTML='<summary>Additional tests · Local retrieval and browser AI</summary>';local.append(...panel.childNodes);panel.append(local);panel.owner=ownerDashboard(panel,pages,demo);agentPanel(panel,pages,local)
  ;(async()=>{let ok=false;try{ok=(await globalThis.LanguageModel?.availability())==='available'}catch{}engine.options[1].disabled=!ok;engine.options[1].textContent=ok?'Browser AI':'Browser AI unavailable'})()
  function summarise(){
  let cols=[0,1].map(j=>{
@@ -102,13 +102,13 @@ function mountTests(pages,demo,guideResult){
 }
 
 
-async function geminiPanel(panel,pages,local){
+async function agentPanel(panel,pages,local){
  let config
  try{const res=await fetch('/api/agents',{cache:'no-store'});if(!res.ok){local.open=true;return}config=await res.json()}catch{local.open=true;return}
  const box=document.createElement('div');panel.prepend(box);box.style='border-bottom:1px solid #514760;padding-bottom:20px;margin-bottom:20px'
- box.innerHTML='<div class="row"><h2>Build and test your index</h2><button class="primary">Run agents</button></div><p>Watch Gemini build the index and compare five questions side by side. Sends public excerpts to Google in three API calls. Usage charges may apply.</p><small></small><section></section>'
+ box.innerHTML='<div class="row"><h2>Build and test your index</h2><button class="primary">Run agents</button></div><p>Watch the Agent build the index and compare five questions side by side. Sends public excerpts to Google in three API calls. Usage charges may apply.</p><small></small><section></section>'
  const btn=box.querySelector('button'),status=box.querySelector('small'),out=box.querySelector('section')
- status.textContent=config.enabled?config.model+' · Ready to test':'GEMINI_API_KEY missing. Check Vercel and redeploy.'
+ status.textContent=config.enabled?'Agent ready to test':'Agent credentials missing. Check Vercel and redeploy.'
  btn.disabled=!config.enabled
  const cacheKey='ax:index:last'
  const data=pages.map(p=>{let snap=axSnapshot(p,'raw'),size=0;return {url:p.url,items:snap.items.slice(0,65).filter(x=>(size+=JSON.stringify(x).length)<8000)}})
@@ -169,18 +169,18 @@ async function geminiPanel(panel,pages,local){
  if(event.step==='building')state={...event,building:true}
  if(event.step==='comparing')Object.assign(state,{building:false,comparing:true,size:event.size})
  if(event.step==='answered')state[event.side]=event.result
- display(state,'Live · '+esc(config.model))
+ display(state,'Live · Agent')
  }
  }
  }
  display({count:scanCount},'Agent activity')
  const run=async cached=>{
- if(out.children.length&&!confirm('Replace this index and run Gemini again?'))return
+ if(out.children.length&&!confirm('Replace this index and run the Agent again?'))return
  const install=$('#install');install.hidden=true
  version++
  btn.disabled=true;btn.textContent='Running…';out.innerHTML='';status.textContent='Preparing the comparison…'
  if(!cached){
- display({count:scanCount},'Connecting to Gemini…')
+ display({count:scanCount},'Connecting to the Agent…')
  monitor.scrollIntoView({block:'nearest'})
  const start=performance.now()
  clock=setInterval(()=>{const el=monitor.querySelector('.axTime');if(el)el.textContent=((performance.now()-start)/1000).toFixed(1)+' s'},150)
@@ -239,7 +239,7 @@ function reviewIndex(report,pages,box,out,install,rerun,key,fingerprint){
  function save(){try{sessionStorage.setItem(key,JSON.stringify({report,fingerprint}))}catch{feedback='Session storage is full. Keep this page open.'}}
  function change(records){report.history.push(report.records);report.history=report.history.slice(-20);report.records=records;feedback=dirty()?'Index changed. Retest to update the results.':'Previous test restored.';save();render()}
  function edit(topic,rec){
- show('<h2>'+(rec?'Edit record':'Add evidence')+'</h2><form id="correction"><label>Topic<select id="topicAX">'+topics.map(t=>'<option '+(topic===t?'selected':'')+' value="'+t+'">'+label(t)+'</option>').join('')+'</select></label><label>Public fact<textarea id="factAX" required maxlength="1000" placeholder="Enter the exact terms, conditions or steps a visitor should know.">'+esc(rec?.text||'')+'</textarea></label><label>Supporting URL (optional)<input type="url" id="sourceAX" placeholder="https://…" value="'+esc(rec?.type==='Owner statement'&&rec.source.startsWith('https://')?rec.source:'')+'"></label><p>Saved as an owner statement. The next retest sends this text to Gemini. Only include facts you can publish.</p><label><input required type="checkbox" style="width:auto"> I confirm this information is accurate.</label><p role="alert"></p><button class="primary">Approve change</button></form>')
+ show('<h2>'+(rec?'Edit record':'Add evidence')+'</h2><form id="correction"><label>Topic<select id="topicAX">'+topics.map(t=>'<option '+(topic===t?'selected':'')+' value="'+t+'">'+label(t)+'</option>').join('')+'</select></label><label>Public fact<textarea id="factAX" required maxlength="1000" placeholder="Enter the exact terms, conditions or steps a visitor should know.">'+esc(rec?.text||'')+'</textarea></label><label>Supporting URL (optional)<input type="url" id="sourceAX" placeholder="https://…" value="'+esc(rec?.type==='Owner statement'&&rec.source.startsWith('https://')?rec.source:'')+'"></label><p>Saved as an owner statement. The next retest sends this text to the Agent. Only include facts you can publish.</p><label><input required type="checkbox" style="width:auto"> I confirm this information is accurate.</label><p role="alert"></p><button class="primary">Approve change</button></form>')
  $('#correction').onsubmit=e=>{e.preventDefault()
  let text=$('#factAX').value.trim(),source=$('#sourceAX').value.trim()
  if(!text||source&&!/^https:\/\//i.test(source))return $('#correction [role=alert]').textContent='Enter a fact and use HTTPS for any source.'
@@ -296,7 +296,7 @@ function reviewIndex(report,pages,box,out,install,rerun,key,fingerprint){
  if(event.error||event.step==='complete')return event
  live[event.side]=event
  const box=out.querySelector('.axWatch')
- if(box)box.innerHTML=watch(live,'Live · '+esc(report.model))
+ if(box)box.innerHTML=watch(live,'Live · Agent')
  }
  }
  }
@@ -304,9 +304,9 @@ function reviewIndex(report,pages,box,out,install,rerun,key,fingerprint){
  const excerpts=JSON.parse(fingerprint).flatMap(p=>p.items.map(i=>'<p>'+esc(i.s.slice(0,320))+'</p>')).join('')
  const runs=report.trials||[]
  const card=(title,r)=>'<div><b>'+title+' · '+(r.passed?'Pass':'Miss')+'</b><blockquote>'+esc(r.answer??'No answer')+'</blockquote><small>'+r.ms+' ms · '+(r.tokens??'Unknown')+' tokens · '+r.opened.length+' records opened</small><details><summary>Inspect trace</summary><p>'+esc(r.citation?.source||'No valid citation')+'</p><pre>'+esc(JSON.stringify(r,null,2))+'</pre></details></div>'
- return '<section class="release"><h3>Run a paired agent test</h3><p>Two fresh Gemini sessions each select up to five records and quote an answer. One uses scanned excerpts, the other your index. Four Google API calls per pair. Charges may apply.</p><details><summary>Choose an answer from the original excerpts</summary>'+excerpts+'</details><form id="trialAX"><label>Question<input required maxlength="300" placeholder="What is the monthly price of the Basic plan?" value="'+esc(question)+'"></label><label>Expected wording<input required maxlength="200" placeholder="Copy the exact phrase" value="'+esc(expected)+'"></label><p>The answer key stays out of both prompts. A pass requires an exact match ignoring case and spacing, plus a supporting quote. Check the context yourself.</p><button class="primary">Run both agents</button></form><div class="axWatch" aria-live="polite">'+watch(live||runs[0],live?'Connecting…':runs.length?'Last run':'Agent activity')+'</div>'+
+ return '<section class="release"><h3>Run a paired agent test</h3><p>Two fresh Agent sessions each select up to five records and quote an answer. One uses scanned excerpts, the other your index. Four Google API calls per pair. Charges may apply.</p><details><summary>Choose an answer from the original excerpts</summary>'+excerpts+'</details><form id="trialAX"><label>Question<input required maxlength="300" placeholder="What is the monthly price of the Basic plan?" value="'+esc(question)+'"></label><label>Expected wording<input required maxlength="200" placeholder="Copy the exact phrase" value="'+esc(expected)+'"></label><p>The answer key stays out of both prompts. A pass requires an exact match ignoring case and spacing, plus a supporting quote. Check the context yourself.</p><button class="primary">Run both agents</button></form><div class="axWatch" aria-live="polite">'+watch(live||runs[0],live?'Connecting…':runs.length?'Last run':'Agent activity')+'</div>'+
  (runs.length?'<h3>Exact matches · last '+runs.length+' pairs</h3><p>Original '+runs.filter(t=>t.before.passed).length+'/'+runs.length+' · Index '+runs.filter(t=>t.after.passed).length+'/'+runs.length+'</p>':'')+
- runs.map((t,i)=>'<details '+(!i?'open':'')+'><summary>'+esc(t.question)+' · '+(t.before.passed===t.after.passed?'Tie':t.after.passed?'Index win':'Original win')+'</summary><p>Expected “'+esc(t.expected)+'” · '+esc(t.model)+' · '+esc(t.completedAt)+'</p><div class="benchGrid">'+card('Original',t.before)+card('Index',t.after)+'</div></details>').join('')+'</section>'
+ runs.map((t,i)=>'<details '+(!i?'open':'')+'><summary>'+esc(t.question)+' · '+(t.before.passed===t.after.passed?'Tie':t.after.passed?'Index win':'Original win')+'</summary><p>Expected “'+esc(t.expected)+'” · Agent · '+esc(t.completedAt)+'</p><div class="benchGrid">'+card('Original',t.before)+card('Index',t.after)+'</div></details>').join('')+'</section>'
  }
  async function runPair(e){
  e.preventDefault()
@@ -351,7 +351,7 @@ function reviewIndex(report,pages,box,out,install,rerun,key,fingerprint){
  const guidance=['Describe the organisation and who it serves.','Name the products or services and their purpose.','Include a verified amount, currency and billing period, or explain the exact free offer.','Specify the registration entry point and the steps required.','Describe an action visitors can take and where to begin.']
  content='<div class="row"><h3>'+records.length+' records · '+host.replace(/[^a-z0-9.-]/gi,'')+'</h3><div class="tools"><button id="undoAX" class="secondary" '+(!report.history.length?'disabled':'')+'>Undo</button><button id="addAX" class="secondary">Add fact</button></div></div>'
  if(!changed&&gaps.length)content+=gaps.map(i=>'<div class="axReady row"><div><small>Missing evidence</small><h3>'+esc(report.tasks[i])+'</h3><p>'+guidance[i]+'</p></div><button class="primary" data-fix="'+i+'">Add '+label(topics[i]).toLowerCase()+'</button></div>').join('')
- content+='<div class="topicMap">'+topics.map(t=>'<button class="'+(t===selected?'primary':'secondary')+'" data-topic="'+t+'">'+label(t)+' · '+records.filter(r=>r.topic===t).length+'</button>').join('')+'</div><div class="recordList">'+(records.filter(r=>r.topic===selected).map(r=>'<div class="record"><small>'+esc(r.type)+' · '+esc(r.source)+'</small><p>'+esc(r.text)+'</p><div class="tools"><button class="mutelink" data-edit="'+esc(r.id)+'">Edit</button><button class="mutelink" data-remove="'+esc(r.id)+'">Remove</button></div></div>').join('')||'<p>No records for this topic.</p>')+'</div><div class="row benchmarkFoot"><small>Retest sends the current index to Gemini once. API charges may apply.</small><button class="primary" id="retestAX" '+(!records.length?'disabled':'')+'>Retest five questions</button>'+(!changed?jump(3,'View results'):'')+'</div>'
+ content+='<div class="topicMap">'+topics.map(t=>'<button class="'+(t===selected?'primary':'secondary')+'" data-topic="'+t+'">'+label(t)+' · '+records.filter(r=>r.topic===t).length+'</button>').join('')+'</div><div class="recordList">'+(records.filter(r=>r.topic===selected).map(r=>'<div class="record"><small>'+esc(r.type)+' · '+esc(r.source)+'</small><p>'+esc(r.text)+'</p><div class="tools"><button class="mutelink" data-edit="'+esc(r.id)+'">Edit</button><button class="mutelink" data-remove="'+esc(r.id)+'">Remove</button></div></div>').join('')||'<p>No records for this topic.</p>')+'</div><div class="row benchmarkFoot"><small>Retest sends the current index to the Agent once. API charges may apply.</small><button class="primary" id="retestAX" '+(!records.length?'disabled':'')+'>Retest five questions</button>'+(!changed?jump(3,'View results'):'')+'</div>'
  }
  if(stage===3){
  const a=report.before,b=report.after,base=report.originalIndex
