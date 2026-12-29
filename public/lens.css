@@ -1,0 +1,31 @@
+.studyPage{max-width:1140px}
+.studyPage h1{margin-top:8px}
+#lens{margin-top:20px;border-radius:18px;overflow:hidden;border:1px solid #3c394e;background:#161620}
+.lensHeader,.lensFoot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;flex-wrap:wrap}
+.lensHeader select{font-size:14px;width:auto;max-width:44%;margin:0;padding:7px 12px;border-radius:9px}
+.lensMode{display:flex;background:#0d0d14;border:1px solid #343344;border-radius:12px;padding:4px}
+.lensMode button{padding:8px 16px;color:#b9b6c9;font-size:14px;border-radius:8px}
+.lensMode [aria-pressed=true]{color:#151029;background:#bda8ff;font-weight:600}
+.lensGrid{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(260px,1fr);border-block:1px solid #383648}
+.lensStage{position:relative;height:390px;overflow:hidden;background:#fff}
+.lensStage iframe{position:absolute;inset:0;min-height:0;transform-origin:0 0;border-radius:0;pointer-events:none}
+.lensGrid aside{display:flex;flex-direction:column;min-width:0;max-height:390px}
+.lensTitle{display:flex;align-items:center;gap:10px;padding:16px 20px;font-size:15px;background:#1e1e2b}
+.lensTitle i{width:8px;height:8px;border-radius:50%;background:#7aebd0;box-shadow:0 0 0 4px #84e6cc22}
+#lens:not(.finished) i{animation:axPulse 1s infinite alternate}
+@keyframes axPulse{to{opacity:.35}}
+.lensFeed{overflow:auto;padding:0 18px}
+.lensFeed button{display:block;width:100%;text-align:left;padding:12px 0;font-size:14px;overflow-wrap:anywhere;border-bottom:1px solid #32313d;line-height:1.45}
+.lensFeed button:enabled:hover span{color:#91eed4}
+.lensFeed button:disabled{opacity:1;cursor:default}
+.lensFeed button small,.lensMap small{margin:0 0 5px;color:#bcadf6;font-size:12px}
+.lensFeed button:first-child small{color:#86ebd4}
+.lensFoot{font-size:13px;color:#bbb9ca}
+.lensMap{position:absolute;inset:0;overflow:auto;padding:22px;background:#101019}
+.lensMap strong{display:block;margin-bottom:22px;font-size:19px;overflow-wrap:anywhere}
+.lensMap button{width:100%;display:grid;grid-template-columns:68px 1fr minmax(0,40%);align-items:center;gap:10px;padding:12px;border-top:1px solid #302e41;font-size:14px;text-align:left;overflow-wrap:anywhere}
+.lensMap button span{color:#c2abff;font-size:12px;text-transform:uppercase}
+.lensMap button em{font:12px monospace;color:#aaa6bf}
+.lensMap button[aria-current],.lensMap button:hover{background:#153230;color:#86ebd4;border-radius:9px}
+@media(max-width:740px){.lensGrid{display:block}.lensStage{height:265px}.lensGrid aside{max-height:200px}.lensHeader select{max-width:100%}.lensMode button{padding:8px 12px}.lensMap button{grid-template-columns:58px 1fr}.lensMap button em{grid-column:2}.lensTitle{padding:10px 16px}}
+@media(prefers-reduced-motion:reduce){#lens i{animation:none!important}}

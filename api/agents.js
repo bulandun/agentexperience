@@ -1,3 +1,4 @@
+import {chooseControl} from '../lib/interaction.mjs'
 import {understand,validExcerpts} from '../lib/understanding.mjs'
 import {journey,validJourney,study,validStudy} from '../lib/journey.mjs'
 import {streamOutput} from '../lib/live.mjs'
@@ -42,6 +43,7 @@ export async function POST(req){
  }
  const invalidRecords=revised=>!Array.isArray(revised)||!revised.length||revised.length>60||JSON.stringify(revised).length>55000||new Set(revised.map(r=>r?.id)).size!==revised.length||revised.some(r=>!r||typeof r.id!=='string'||!r.id||typeof r.source!=='string'||typeof r.text!=='string'||!r.text.trim()||r.text.length>1000||typeof r.topic!=='string')
  const body=await req.json()
+ if(body.mode==='control'){const result=await chooseControl(body,ask);return json(result,result.error?400:200)}
  if(body.mode==='reading'){
  if(!validExcerpts(body.excerpts))return json({error:'Invalid content'},400)
  return json(await understand(body.excerpts,[],ask))
