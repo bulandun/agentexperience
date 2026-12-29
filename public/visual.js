@@ -42,8 +42,8 @@ async function checkImages(box,page,assets,log){
  const res=await fetch('/api/agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'visual',images:images.map(({src,...rest})=>rest)}),signal:AbortSignal.timeout(96000)})
  if(!res.ok)throw Error()
  const {items,usage}=await res.json()
- const labels={review:'Review',keep:'Keep',uncertain:'Check context'}
- out.innerHTML=items.map((x,i)=>'<article>'+thumb(i)+'<div><strong>'+labels[x.status]+'</strong><p><b>Visual Agent</b> '+esc(x.seen)+'</p><p><b>Image description</b> '+(x.alt===null?'Missing alt attribute':x.alt?'“'+esc(x.alt)+'”':'Empty alt text')+'</p>'+(x.caption?'<p><b>Caption</b> '+esc(x.caption)+'</p>':'')+(x.interactive?'<p><b>Control text</b> '+esc(x.control||'No separate text found')+'</p>':'')+'<p>'+esc(x.reason)+'</p>'+(x.draft?'<p class="axDraft"><b>Suggested alt text</b> '+esc(x.draft)+'</p>':'')+'</div></article>').join('')+'<small>Check the interpretation before editing. AX tested individual images, without the full page layout.</small>'
+ const labels={review:'Review',keep:'No change suggested',uncertain:'Check source'}
+ out.innerHTML=items.map((x,i)=>'<article>'+thumb(i)+'<div><strong>'+labels[x.status]+'</strong><p><b>Image alone</b> '+esc(x.seen)+'</p><p><b>Website alt text</b> '+(x.alt===null?'Missing alt attribute':x.alt?'“'+esc(x.alt)+'”':'Empty alt text')+'</p>'+(x.caption?'<p><b>Caption</b> '+esc(x.caption)+'</p>':'')+(x.interactive?'<p><b>Control text</b> '+esc(x.control||'No separate text found')+'</p>':'')+'<p>'+esc(x.reason)+'</p>'+(x.draft?'<p class="axDraft"><b>Suggested alt text</b> '+esc(x.draft)+'</p>':'')+'</div></article>').join('')+'<small>A wording difference does not mean the description is wrong. AX tested individual images, without the full page layout.</small>'
  log('Visual Agent',items.length+' reviewed · '+items.filter(x=>x.status!=='keep').length+' to check')
  return {count,status:'complete',items:items.map((x,i)=>({...x,src:images[i].src})),usage}
  }catch{
