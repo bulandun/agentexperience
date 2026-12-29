@@ -169,11 +169,28 @@ function guidedWebsite(pages,demo){
  advanced.firstElementChild.textContent='Advanced · HTML and page previews'
  }
  const approved=()=>choices.filter(c=>c.decision==='accepted')
+ function compareRecommendation(i){
+ const rows=choices[i].rows
+ const pairs=rows.slice().sort((a,b)=>Number(b.text!==b.original)-Number(a.text!==a.original)).map(r=>{
+ const prior=original.find(x=>x.id===r.id)
+ const changed=r.text!==r.original
+ const note=!r.text?'Excluded from this proposal':changed?'Owner statement · '+(prior?'Edited wording':'New fact'):'Wording preserved · '+provenance(r)
+ const before=prior?'<p>'+esc(prior.text)+'</p><small>'+esc(prior.source)+'</small>':'<p>No matching passage in the original selection.</p>'
+ const after=r.text?'<p><strong>'+esc(r.topic)+'</strong> · Record '+esc(r.id)+'</p><p>'+esc(r.text)+'</p>':'<p>This passage will be left out.</p>'
+ return '<div class="sourcePair"><div><small><strong>Original website</strong></small>'+before+'</div><div><small><strong>AX optimised</strong></small>'+after+'<small>'+esc(note)+'</small></div></div>'
+ })
+ if(!pairs.length){
+ const cited=base.before.answers[i]?.evidence
+ return '<div class="workAX"><div class="sourcePair"><div><small><strong>Original website</strong></small><p>'+esc(cited?.text||'The Agent found no usable citation for this question.')+'</p><small>'+esc(cited?.source||'')+'</small></div><div><small><strong>AX optimised · Fact needed</strong></small><p>'+advice[i]+'</p><small>Add a verified fact to preview this record.</small></div></div></div>'
+ }
+ const more=pairs.length-1
+ return '<div class="workAX">'+pairs[0]+(more?'<details class="inputAX"><summary>Compare '+more+' more passage'+(more===1?'':'s')+'</summary><div>'+pairs.slice(1).join('')+'</div></details>':'')+'</div>'
+ }
  function recommend(){
  const order=topics.map((_,i)=>i).sort((a,b)=>Number(!!base.before.answers[a])-Number(!!base.before.answers[b]))
- draw('<h2>Choose what to improve</h2>'+processMap()+'<p class="fineAX">Each accepted change adds information to the Agent index. Edit the source text or add a confirmed fact. Rejected and undecided items stay out.</p><div id="recommendList">'+order.map(i=>{
- const c=choices[i],missing=!base.before.answers[i],rows=c.rows.filter(r=>r.text.trim()),edited=c.rows.some(r=>r.text!==r.original)
- return '<article class="recAX" data-state="'+c.decision+'"><small>'+benefits[i]+' · '+(missing?'High priority · Owner review needed':'Normal priority · Low effort')+'</small><h3>'+titles[i]+'</h3><p>'+esc(base.tasks[i])+'</p><p>'+(missing?'The Agent found no usable citation. '+advice[i]:'Keep the evidence behind this answer easy to retrieve.')+'</p>'+ (rows.length?sources(rows,(edited?'Edited':'Suggested')+' passages'):'<p class="gap">Add a verified fact to include this topic.</p>')+'<div class="row"><button class="secondary" data-choose="'+i+'" aria-pressed="'+(c.decision==='accepted')+'" '+(!rows.length?'disabled':'')+'>'+(c.decision==='accepted'?'✓ Accepted':'Accept')+'</button><button class="secondary" data-edit-guide="'+i+'">'+(rows.length?'Edit':'Add fact')+'</button><button class="mutelink" data-reject="'+i+'">'+(c.decision==='rejected'?'Rejected':'Reject')+'</button></div></article>'
+ draw('<h2>Choose what to improve</h2>'+processMap()+'<p class="fineAX">Compare each website passage with its proposed Agent record. AX adds a topic and a reference so the Agent can find and cite the text. Only accepted records enter the preview. Your website stays unchanged.</p><div id="recommendList">'+order.map(i=>{
+ const c=choices[i],missing=!base.before.answers[i],rows=c.rows.filter(r=>r.text.trim())
+ return '<article class="recAX" data-state="'+c.decision+'"><small>'+benefits[i]+' · '+(missing?'High priority · Owner review needed':'Normal priority · Low effort')+'</small><h3>'+titles[i]+'</h3><p>'+esc(base.tasks[i])+'</p><p>' + (missing?(rows.length?'No usable citation in the original test. '+advice[i]:'A verified fact is needed before you can accept.'):'Keep the evidence behind this answer easy to retrieve.')+'</p>'+compareRecommendation(i)+'<div class="row"><button class="secondary" data-choose="'+i+'" aria-pressed="'+(c.decision==='accepted')+'" '+(!rows.length?'disabled':'')+'>'+(c.decision==='accepted'?'✓ Accepted':'Accept')+'</button><button class="secondary" data-edit-guide="'+i+'">'+(rows.length?'Edit':'Add fact')+'</button><button class="mutelink" data-reject="'+i+'">'+(c.decision==='rejected'?'Rejected':'Reject')+'</button></div></article>'
  }).join('')+'</div><div class="barAX"><strong>'+approved().length+' of 5 accepted</strong><button class="mutelink" id="approveAll">Accept remaining passages</button><button class="primary" id="buildGuide" '+(!approved().length?'disabled':'')+'>Implement selected →</button></div>')
  function decide(i,d){invalidate();choices[i].decision=d;recommend()}
  main.querySelectorAll('[data-choose]').forEach(b=>b.onclick=()=>decide(+b.dataset.choose,'accepted'))
