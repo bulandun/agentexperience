@@ -65,3 +65,39 @@
 @keyframes axLook{from{transform:translateX(-3px)}to{transform:translateX(3px)}}
 @keyframes axFloat{to{transform:translateY(-4px)}}
 @media(prefers-reduced-motion:reduce){.axMonitor *,.axMonitor *:after{animation:none!important}}
+
+.pillars,.ownerTop{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.pillars{justify-content:center;margin-top:24px;font-size:14px;color:#d7caff}
+.pillars span+span:before{content:'→';margin-right:12px;color:#89859b}
+.owner{margin:26px 0 16px;overflow-wrap:anywhere}
+.ownerTop{justify-content:space-between;margin:14px 0}
+.ownerTop h2,.ownerTop h3{margin:0;font-size:21px;letter-spacing:-.5px}
+.ownerCards,.ownerFields,.rival,.salesFields{display:grid;gap:12px;margin:15px 0;grid-template-columns:repeat(4,minmax(0,1fr))}
+.ownerCards button{text-align:left;border-radius:15px;background:linear-gradient(145deg,#252037,#16161f);border:1px solid #403952;padding:18px;display:flex;flex-direction:column;gap:10px}
+.ownerCards button:nth-child(2){background:linear-gradient(145deg,#173032,#14191f);border-color:#284645}
+.ownerCards button:nth-child(3){background:linear-gradient(145deg,#2d2424,#19191f);border-color:#473934}
+.ownerCards button:nth-child(4){background:linear-gradient(145deg,#20283d,#14171f);border-color:#33415c}
+.ownerCards button:hover{border-color:#bea7ff}
+.ownerCards span{color:#cbbaff;font-size:14px}
+.ownerCards button:nth-child(2) span{color:#82e4ce}
+.ownerCards button:nth-child(3) span{color:#ffb590}
+.ownerCards button:nth-child(4) span{color:#9fbef5}
+.ownerCards strong{font-size:clamp(19px,2vw,28px);letter-spacing:-.04em;font-weight:500;max-width:100%}
+.ownerContent{padding:8px 20px;background:#15161e;border:1px solid #32313e;border-radius:14px}
+.ownerContent>details,#previous>details,#shopper{padding:15px 0}
+#shopper,#sales,#previous>details{border-top:1px solid #363440}
+.owner summary{cursor:pointer;color:#cdbbff;font-size:15px}
+.owner p,.owner small{color:#b8b8c9;font-size:14px}
+.owner p{margin:7px 0}
+.owner label{font-size:14px;color:#cbc9db}
+.owner input,.owner select{margin-top:6px;min-width:0}
+.ownerFields{grid-template-columns:2fr 1fr}
+.rival{grid-template-columns:1fr 2fr;align-items:start}
+.salesFields{grid-template-columns:repeat(5,minmax(0,1fr))}
+.auditRow{border-top:1px solid #34343f;font-size:14px;padding:12px 0}
+.owner blockquote{margin:14px 0 6px;padding-left:12px;border-left:2px solid var(--tone);font-size:15px}
+.owner .benchGrid{margin:15px 0}
+.owner .axWorker h3{color:var(--tone)}
+.owner [role=alert]{color:#ffc298}
+#next .mutelink{color:#ccb7ff}
+@media(max-width:800px){.ownerCards,.salesFields{grid-template-columns:repeat(2,minmax(0,1fr))}.ownerCards button{padding:13px}.ownerFields,.rival{grid-template-columns:1fr}.ownerTop button{max-width:100%}.pillars{font-size:12px;gap:6px}.ownerContent{padding:6px 12px}}

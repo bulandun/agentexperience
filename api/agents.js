@@ -1,3 +1,4 @@
+import {customer} from '../lib/customer.mjs'
 import {trial} from '../lib/trial.mjs'
 import {compact,unique,verify} from "../lib/indexer.mjs"
 import {guard,json} from '../lib/common.mjs'
@@ -20,14 +21,14 @@ export async function POST(req){
  return {ms:run.ms,tokens:run.tokens,inputTokens:run.inputTokens,answers:verify(run.value.answers,data)}
  }
  const body=await req.json()
- if(body.live===true&&(body.mode==='trial'||body.mode==='analysis')){
+ if(body.live===true&&(body.mode==='trial'||body.mode==='analysis'||body.mode==='customer')){
    const encoder=new TextEncoder()
    let closed=false
    const stream=new ReadableStream({
     async start(controller){
      const send=event=>{if(!closed)controller.enqueue(encoder.encode(JSON.stringify(event)+'\n'))}
      try{
-      const result=body.mode==='analysis'?await analyse(body.pages,send):await trial(body,ask,send)
+      const result=body.mode==='customer'?await customer(body,ask,send):body.mode==='analysis'?await analyse(body.pages,send):await trial(body,ask,send)
       send({step:'complete',model,...result})
      }catch(e){
       send({error:e.message?.startsWith('Gemini returned')?e.message:'Gemini could not finish this run. Please retry.'})

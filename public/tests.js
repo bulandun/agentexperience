@@ -71,7 +71,7 @@ function mountTests(pages,demo){
  panel.innerHTML='<div class="row"><div><h2>Agent tests</h2><p>Compare five tasks across the original and proposed pages.</p></div><div class="tools"><select aria-label="Test engine" id="engine"><option value="local">Local retrieval</option><option value="ai" disabled>Checking browser AI…</option></select><button class="primary" id="runTests">Run comparison</button></div></div><small id="engineNote"></small><p role="status"></p><div id="tests"></div>'
  let engine=$('#engine'),btn=$('#runTests'),status=panel.querySelector('[role=status]'),area=$('#tests'),results=[],model='Local retrieval'
  function note(){$('#engineNote').textContent=engine.value==='ai'?'Uses the browser’s language model on extracted evidence. No account actions are taken.':'Ranks matching passages using task-specific keywords. No language model or live actions.'}
- engine.onchange=note;note();const local=document.createElement('details');local.innerHTML='<summary>Additional tests · Local retrieval and browser AI</summary>';local.append(...panel.childNodes);panel.append(local);geminiPanel(panel,pages,local)
+ engine.onchange=note;note();const local=document.createElement('details');local.innerHTML='<summary>Additional tests · Local retrieval and browser AI</summary>';local.append(...panel.childNodes);panel.append(local);panel.owner=ownerDashboard(panel,pages,demo);geminiPanel(panel,pages,local)
  ;(async()=>{let ok=false;try{ok=(await globalThis.LanguageModel?.availability())==='available'}catch{}engine.options[1].disabled=!ok;engine.options[1].textContent=ok?'Browser AI':'Browser AI unavailable'})()
  function summarise(){
  let cols=[0,1].map(j=>{
@@ -106,7 +106,7 @@ async function geminiPanel(panel,pages,local){
  let config
  try{const res=await fetch('/api/agents',{cache:'no-store'});if(!res.ok){local.open=true;return}config=await res.json()}catch{local.open=true;return}
  const box=document.createElement('div');panel.prepend(box);box.style='border-bottom:1px solid #514760;padding-bottom:20px;margin-bottom:20px'
- box.innerHTML='<div class="row"><h2>Gemini analysis</h2><button class="primary">Run agents</button></div><p>Watch Gemini build the index and compare five questions side by side. Sends public excerpts to Google in three API calls. Usage charges may apply.</p><small></small><section></section>'
+ box.innerHTML='<div class="row"><h2>Build and test your index</h2><button class="primary">Run agents</button></div><p>Watch Gemini build the index and compare five questions side by side. Sends public excerpts to Google in three API calls. Usage charges may apply.</p><small></small><section></section>'
  const btn=box.querySelector('button'),status=box.querySelector('small'),out=box.querySelector('section')
  status.textContent=config.enabled?config.model+' · Ready to test':'GEMINI_API_KEY missing. Check Vercel and redeploy.'
  btn.disabled=!config.enabled
@@ -193,6 +193,7 @@ async function geminiPanel(panel,pages,local){
  if(!panel.isConnected)return
  status.textContent=(cached?'Restored from this tab · ':'')+report.sourceCount+' excerpts scanned · Original site unchanged'
  completed(report)
+ const jump=document.createElement("button");jump.className="secondary";jump.textContent="Test a customer request ↑";jump.onclick=()=>{document.getElementById("shopper").scrollIntoView({block:"center"});document.querySelector("#shopper input").focus()};status.append("  ",jump)
  reviewIndex(report,pages,box,out,install,btn,cacheKey,fingerprint)
  }catch(e){monitor.innerHTML='';status.textContent=e.message}finally{clearInterval(clock);btn.disabled=false;btn.textContent='Run agents again'}
  }
@@ -339,6 +340,7 @@ function reviewIndex(report,pages,box,out,install,rerun,key,fingerprint){
  function details(a){return a?'<blockquote>'+esc(a.answer)+'</blockquote><details><summary>View evidence</summary><small>'+esc(a.evidence.type)+' · '+esc(a.evidence.source)+'</small><p>'+esc(a.evidence.text)+'</p></details>':'<p>No supported answer</p>'}
  function render(){
  const gaps=missing(),records=report.records,changed=dirty()
+ box.parentElement?.owner?.(report,changed,fingerprint)
  const count=r=>r.answers.filter(Boolean).length
  const jump=(n,title)=>'<button class="secondary" data-jump="'+n+'">'+title+'</button>'
  const saveReport='<button class="secondary" id="reportAX">Download comparison</button>'
