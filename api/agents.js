@@ -1,3 +1,4 @@
+import {trial} from '../lib/trial.mjs'
 import {compact,unique,verify} from "../lib/indexer.mjs"
 import {guard,json} from '../lib/common.mjs'
 const model=process.env.GEMINI_MODEL||'gemini-3.5-flash'
@@ -18,7 +19,12 @@ export async function POST(req){
  const run=await ask('Answer the five questions in order using only the provided excerpts. Use the strongest supporting ID for each answer. Explain a concrete user action if the site describes one. A registration button is evidence of an entry point only. A currency or billing policy alone does not establish a price. For pricing quote the exact amount and currency or explicit free offer, preserving limits. Use null for unsupported answers. Return {"answers":[{"answer":"one sentence","id":"source id"}]} with exactly five items.',{questions:tasks,data})
  return {ms:run.ms,tokens:run.tokens,inputTokens:run.inputTokens,answers:verify(run.value.answers,data)}
  }
- const {pages,revised}=await req.json()
+ const body=await req.json()
+ if(body.mode==='trial'){
+  const result=await trial(body,ask)
+  return json({model,...result},result.error?400:200)
+ }
+ const {pages,revised}=body
  if(revised!==undefined){
   if(!Array.isArray(revised)||!revised.length||revised.length>60||JSON.stringify(revised).length>55000||new Set(revised.map(r=>r?.id)).size!==revised.length||revised.some(r=>!r||typeof r.id!=='string'||!r.id||typeof r.source!=='string'||typeof r.text!=='string'||!r.text.trim()||r.text.length>1000||typeof r.topic!=='string'))return json({error:'Supply between 1 and 60 valid records, up to 55,000 characters.'},400)
   return json({model,tasks,after:await validate(revised)})
@@ -36,4 +42,3 @@ export async function POST(req){
  return json({model,tasks,before,after,records,sourceCount:evidence.length,preparationTokens:discovery.tokens,preparationMs:discovery.ms,totalMs:Date.now()-start})
  }catch(e){return json({error:e.message.startsWith('Gemini returned')?e.message:'Gemini could not complete a grounded comparison. Please retry.'},502)}
 }
-

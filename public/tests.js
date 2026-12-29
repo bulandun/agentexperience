@@ -175,6 +175,30 @@ function reviewIndex(report,pages,box,out,install,rerun,key,fingerprint){
  const next={id:rec?.id||'owner-'+crypto.randomUUID(),topic:selected,type:'Owner statement',source:source||'Owner statement for '+host,text}
  $('#modal').close();change(rec?report.records.map(r=>r.id===rec.id?next:r):[next,...report.records])}
  }
+ let question='',expected=''
+ function trialPanel(){
+ const excerpts=JSON.parse(fingerprint).flatMap(p=>p.items.map(i=>'<p>'+esc(i.s.slice(0,320))+'</p>')).join('')
+ const runs=report.trials||[]
+ const card=(title,r)=>'<div><b>'+title+' · '+(r.passed?'Pass':'Miss')+'</b><blockquote>'+esc(r.answer??'No answer')+'</blockquote><small>'+r.ms+' ms · '+(r.tokens??'Unknown')+' tokens · '+r.opened.length+' records opened</small><details><summary>Inspect trace</summary><p>'+esc(r.citation?.source||'No valid citation')+'</p><pre>'+esc(JSON.stringify(r,null,2))+'</pre></details></div>'
+ return '<section class="release"><h3>Run a paired agent test</h3><p>Two fresh Gemini sessions each select up to five records and quote an answer. One uses scanned excerpts, the other your index. Four Google API calls per pair. Charges may apply.</p><details><summary>Choose an answer from the original excerpts</summary>'+excerpts+'</details><form id="trialAX"><label>Question<input required maxlength="300" placeholder="What is the monthly price of the Basic plan?" value="'+esc(question)+'"></label><label>Expected wording<input required maxlength="200" placeholder="Copy the exact phrase" value="'+esc(expected)+'"></label><p>The answer key stays out of both prompts. A pass requires an exact match ignoring case and spacing, plus a supporting quote. Check the context yourself.</p><button class="primary">Run both agents</button></form>'+
+ (runs.length?'<h3>Exact matches · last '+runs.length+' pairs</h3><p>Original '+runs.filter(t=>t.before.passed).length+'/'+runs.length+' · Index '+runs.filter(t=>t.after.passed).length+'/'+runs.length+'</p>':'')+
+ runs.map((t,i)=>'<details '+(!i?'open':'')+'><summary>'+esc(t.question)+' · '+(t.before.passed===t.after.passed?'Tie':t.after.passed?'Index win':'Original win')+'</summary><p>Expected “'+esc(t.expected)+'” · '+esc(t.model)+' · '+esc(t.completedAt)+'</p><div class="benchGrid">'+card('Original',t.before)+card('Index',t.after)+'</div></details>').join('')+'</section>'
+ }
+ async function runPair(e){
+ e.preventDefault()
+ if(busy)return
+ const fields=e.target.querySelectorAll('input')
+ question=fields[0].value.trim();expected=fields[1].value.trim()
+ busy=rerun.disabled=true;feedback='Running both agents on separate evidence…';render()
+ try{
+ const res=await fetch('/api/agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'trial',pages:JSON.parse(fingerprint),records:report.records,question,expected})})
+ const result=await res.json()
+ if(!res.ok||!result.before||!result.after)throw Error(result.error||'Incomplete pair')
+ report.trials=[result,...(report.trials||[])].slice(0,20)
+ feedback='Pair complete. Inspect the quotes and trace below.';if(out.isConnected)save()
+ }catch(err){feedback='Pair excluded. '+err.message}
+ finally{busy=rerun.disabled=false;if(out.isConnected)render()}
+ }
  async function retest(){
  if(busy)return
  busy=true;rerun.disabled=true;feedback='Testing five questions against your revised index…';render()
@@ -183,7 +207,7 @@ function reviewIndex(report,pages,box,out,install,rerun,key,fingerprint){
  const result=await r.json()
  if(!r.ok)throw Error(result.error)
  if(JSON.stringify(result.tasks)!==JSON.stringify(report.tasks)||result.model!==report.model)throw Error('The test model or questions changed. Start a fresh scan.')
- report.after=result.after;report.checkedRecords=report.records;report.retested=true;stage=3
+ report.trials=[];report.after=result.after;report.checkedRecords=report.records;report.retested=true;stage=3
  feedback='Retest complete. Check the answers against their sources.';if(out.isConnected)save()
  }catch(e){feedback='Retest failed. Your edits are still here. '+e.message}
  finally{busy=false;rerun.disabled=false;if(out.isConnected)render()}
@@ -210,6 +234,7 @@ function reviewIndex(report,pages,box,out,install,rerun,key,fingerprint){
  return '<details class="taskAX" '+(!y||!old&&y?'open':'')+'><summary>'+esc(q)+' · '+verdict+'</summary><div class="benchGrid"><div><b>Original</b>'+details(x)+'</div><div><b>Current index</b>'+details(y)+'</div></div>'+(report.retested?'<details><summary>Before edits</summary>'+details(old)+'</details>':'')+'<button class="secondary" data-review="'+i+'">Review '+label(topics[i]).toLowerCase()+'</button></details>'}).join('')+'<div class="row benchmarkFoot">'+saveReport+jump(4,'Prepare to publish')+'</div>'
  }
  if(stage===4)content='<div class="release axReady"><h3>Publish to '+esc(host)+'</h3><p class="state">Preview only. No live changes have been made.</p><p>'+records.length+' records · '+records.filter(r=>r.type==='Owner statement').length+' owner statements · '+gaps.length+' unanswered questions</p><details><summary>Inspect the exact JSON</summary><pre>'+esc(JSON.stringify({records},null,2))+'</pre></details><div class="tools benchmarkFoot"><button class="secondary getIndex">Download agent index</button><button class="primary steps">Installation & verification</button></div></div>'
+ if(stage===3)content=trialPanel()+content
  out.innerHTML='<fieldset class="axFlow" '+(busy?'disabled':'')+'><div class="topicMap">'+['Import','Discover','Optimise','Validate','Publish'].map((t,i)=>'<button data-jump="'+i+'" class="'+(stage===i?'primary':'secondary')+'" '+(changed&&i>2?'disabled':'')+'>'+t+'</button>').join('')+'</div><p role="status">'+esc(feedback)+'</p>'+content+'</fieldset>'
  install.hidden=true
  out.querySelectorAll('[data-jump]').forEach(b=>b.onclick=()=>{let n=Number(b.dataset.jump);if(!n)return $('#back').click();stage=n;feedback='';render()})
@@ -223,6 +248,7 @@ function reviewIndex(report,pages,box,out,install,rerun,key,fingerprint){
  $('#undoAX').onclick=()=>{report.records=report.history.pop();feedback='Change undone.';save();render()}
  $('#retestAX').onclick=retest
  }
+ if(stage===3)$('#trialAX').onsubmit=runPair
  if(stage===3)$('#reportAX').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...report,history:undefined},null,2)],{type:'application/json'}));a.download='comparison.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
  if(stage===4)connectIndex(report,pages,box)
  }
