@@ -40,7 +40,7 @@ function ownerDashboard(panel,pages,demo){
  function cards(){
  const a=accounts.at(-1),runs=history.filter(r=>r.version===runVersion)
  const n=runs.length,score=test=>n?runs.filter(test).length+' / '+n:'Untested'
- const metrics=[[ready+' / '+audit.length,'Pages with basic metadata and H1','#signals'],[score(r=>r.after.selected===true),'AX picks in simulations','#shopper'],[score(r=>r.after.action),'AX next steps cited','#shopper'],[a?money(a):'Add data',a?a[0]+' · '+rate(a)+' converted':'Actual AI referral sales','#sales']]
+ const metrics=[[ready+' / '+audit.length,'Pages with basic metadata and H1','#signals'],[score(r=>r.after.selected===true),'Cited AX picks in simulations','#shopper'],[score(r=>r.after.action),'AX next steps cited','#shopper'],[a?money(a):'Add data',a?a[0]+' · '+rate(a)+' converted':'Actual AI referral sales','#sales']]
  find('.ownerCards').innerHTML=metrics.map(([v,s,target],i)=>'<button data-target="'+target+'"><span>'+labels[i]+'</span><strong>'+esc(v)+'</strong><small>'+esc(s)+'</small></button>').join('')
  root.querySelectorAll('[data-target]').forEach(b=>b.onclick=()=>{const t=find(b.dataset.target);if(t.tagName==='DETAILS')t.open=true;t.scrollIntoView({block:'center'});if(t===form)form.elements.need.focus()})
  }
@@ -71,14 +71,25 @@ function ownerDashboard(panel,pages,demo){
  }else note.textContent='Ready · '+report.records.length+' index records'
  }
  sync()
- const proof=p=>p?'<blockquote>“'+esc(p.quote)+'”</blockquote><small>'+esc(p.source)+'</small>':''
- const result=(title,r)=>'<div class="axWorker '+(!r?'axWorking':'')+'"><small>'+title+'</small><div class="axSignal"></div>'+(r?'<h3>'+esc(r.choice)+'</h3><p>'+esc(r.reason)+'</p>'+proof(r.proof)+'<h4>'+(r.action?'Next step cited':'No verified next step')+'</h4>'+proof(r.action)+'<p><b>Suggested change</b> '+esc(r.fix)+'</p><small>'+r.ms+' ms · '+(r.tokens??'Unknown')+' tokens</small>':'Evaluating the request…')+'</div>'
+ const proof=p=>p?'<blockquote>“'+esc(p.quote)+'”</blockquote><small>'+esc(p.source)+'</small>'+(p.passage?'<details><summary>View passage</summary><p>'+esc(p.passage)+'</p></details>':''):''
+ const result=(title,r)=>'<div class="axWorker '+(!r?'axWorking':'')+'"><small>'+title+'</small><div class="axSignal"></div>'+(r?'<h3>'+esc(r.choice)+'</h3><p>'+esc(r.reason)+'</p>'+proof(r.proof)+'<h4>'+(r.action?'Next step cited':'No cited next step')+'</h4>'+proof(r.action)+'<p><b>Suggested change</b> '+esc(r.fix)+'</p><small>'+r.ms+' ms · '+(r.tokens??'Unknown')+' tokens</small>':'Evaluating the request…')+'</div>'
  function pair(r){
  return '<div class="benchGrid">'+result('Original website',r.before)+result('AX index',r.after)+'</div>'
  }
  function list(){
  cards()
- find('#previous').innerHTML=history.map((r,i)=>'<details '+(i===0&&r.version===runVersion?'open':'')+'><summary>'+esc(r.need)+' · '+esc(r.goal)+(r.version===runVersion?'':' · Earlier index')+'</summary><p>'+esc(r.rivals.join(' · ')||'Single business fit test')+' · '+esc(r.completedAt)+'</p>'+pair(r)+'<p>Model judgement on supplied text. A cited next step does not establish that a customer completed it. Review the quote in context.</p></details>').join('')
+ find('#previous').innerHTML=history.map((r,i)=>'<details '+(i===0&&r.version===runVersion?'open':'')+'><summary>'+esc(r.need)+' · '+esc(r.goal)+(r.version===runVersion?'':' · Earlier index')+'</summary><p>'+esc(r.rivals.join(' · ')||'Single business fit test')+' · '+esc(r.completedAt)+'</p>'+pair(r)+'<p>Model judgement on supplied text. A cited next step does not establish that a customer completed it. Review the quote in context.</p><div class="ownerTop"><button class="secondary" data-repeat="'+i+'">Reuse this request</button><button class="mutelink" data-optimise>Improve the index ↓</button></div></details>').join('')
+ find('#previous').querySelectorAll('[data-repeat]').forEach(b=>b.onclick=()=>{
+ const run=history[+b.dataset.repeat]
+ form.elements.need.value=run.need;form.elements.goal.value=run.goal
+ form.querySelectorAll('.rival').forEach((d,i)=>{d.querySelector('input').value=run.offers?.[i]?.name||run.rivals[i]||'';d.querySelector('textarea').value=run.offers?.[i]?.text||''})
+ form.querySelector('details').open=!!run.rivals.length
+ form.scrollIntoView({block:'center'})
+ })
+ find('#previous').querySelectorAll('[data-optimise]').forEach(b=>b.onclick=()=>{
+ const el=panel.querySelector('[data-jump="2"]')
+ if(el){el.click();panel.querySelector('.axFlow')?.scrollIntoView({block:'start'})}
+ })
  }
  form.onsubmit=async e=>{
  e.preventDefault()
@@ -101,7 +112,7 @@ function ownerDashboard(panel,pages,demo){
  const event=JSON.parse(line)
  if(event.error)throw Error(event.error)
  if(event.step==='evaluated'){partial[event.side]=event.result;out.innerHTML=pair(partial)}
- if(event.step==='complete'){history.unshift({...event,version})
+ if(event.step==='complete'){history.unshift({...event,version,offers:rivals})
  try{sessionStorage.setItem(key+':tests',JSON.stringify({history,revision,version:runVersion,fingerprint:JSON.stringify(source)}))}catch{}
  out.innerHTML='';list();return}
  }
